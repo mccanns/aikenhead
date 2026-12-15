@@ -1,0 +1,71 @@
+{
+  "model": {
+    "url": "aikenhead_mine_quest.glb",
+    "version": "2026-12-15-2"
+  },
+  "views": {
+    "defaultMode": "tabletop",
+    "tabletop": {
+      "minePos": { "x": 0, "y": 0.9, "z": -1.2 },
+      "mineRot": { "x": 0, "y": 0, "z": 0 },
+      "mineScale": 0.0008,
+      "minScale": 0.0002,
+      "maxScale": 0.015
+    },
+    "human": {
+      "rigPos": { "x": -349.25, "y": 26.6, "z": -291.35 },
+      "rigRotY": 180,
+      "corridorWalk": false,
+      "corridorEyeHeight": 1.25
+    }
+  },
+  "controls": {
+    "tabletopMoveSpeed": 0.85,
+    "tabletopSpinDegPerSec": 65,
+    "tabletopZoomRate": 0.9,
+    "humanWalkSpeed": 4.5,
+    "humanLiftSpeed": 3.5,
+    "humanTurnDegPerSec": 55,
+    "sprintMultiplier": 4.0,
+    "stickDeadzone": 0.12,
+    "humanRightStickDeadzone": 0.15,
+    "rayPitchDeg": -45,
+    "rayFar": 5,
+    "toggleKey": "l"
+  },
+  "popup": {
+    "distance": 1.05,
+    "panelWidth": 0.84,
+    "rowHeight": 0.105,
+    "sliderWidth": 0.28,
+    "bgColor": "#0f172a",
+    "accentColor": "#38bdf8",
+    "saveColor": "#15803d",
+    "resetColor": "#b91c1c",
+    "showHud": false
+  },
+  "layers": {
+    "alwaysVisiblePattern": "shaft|pithead|pit_shaft|borehole",
+    "surface": {
+      "label": "Surface",
+      "hasOpacity": true,
+      "defaultVisible": true,
+      "defaultOpacity": null,
+      "pattern": "surface|terrain|ground|dem|dtm|dsm|lidar|sat|hillshade|slope|building|roof|wall"
+    },
+    "mine": {
+      "label": "Mine Workings",
+      "hasOpacity": true,
+      "defaultVisible": true,
+      "defaultOpacity": null,
+      "pattern": "mine|seam|stoop|room|working|gallery|colliery|underground"
+    },
+    "roads": {
+      "label": "Roads",
+      "hasOpacity": false,
+      "defaultVisible": true,
+      "defaultOpacity": 1.0,
+      "pattern": "road|roadway|street|lane|avenue|drive|highway|track|footpath|path"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Aikenhead Colliery — Dual-Mode Quest 3 Viewer</title>
+  <script src="./aframe.min.js"></script>
+  <script src="./layer-menu.js"></script>
+  <script src="./navigator.js"></script>
+</head>
+<body>
+  <a-scene
+    dual-mode-navigator
+    background="color: #0f131a"
+    renderer="antialias: false; colorManagement: true; powerPreference: high-performance"
+    webxr="optionalFeatures: local-floor, bounded-floor"
+    cursor="rayOrigin: mouse"
+    raycaster="objects: .vr-ui"
+  ></a-scene>
+</body>
+</html>
