@@ -72,6 +72,7 @@ async function loadViewerConfig() {
     bookmarks: Array.isArray(userCfg.bookmarks) ? userCfg.bookmarks : []
   };
 }
+
 const DEFAULTS_KEY = 'aikenhead_vr_defaults_v1';
 const BOOKMARKS_KEY = 'aikenhead_view_bookmarks_v1';
 
@@ -168,8 +169,6 @@ function buildLayerGroups(rootObj, layersCfg, savedPrefs) {
 
   return groups.filter((g) => g.meshes.length > 0);
 }
-
-
 AFRAME.registerComponent('dual-mode-navigator', {
   init: async function () {
     const cfg = await loadViewerConfig();
@@ -256,6 +255,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
     hud.addEventListener('textfontset', keepHudOnTop);
 
     let rayEl = null;
+    let rayDot = null;
     const makeHand = (handSide, color, withRay) => {
       const hand = document.createElement('a-entity');
       hand.setAttribute('oculus-touch-controls', 'hand: ' + handSide);
@@ -264,9 +264,20 @@ AFRAME.registerComponent('dual-mode-navigator', {
         rayEl.setAttribute('rotation', `${c.rayPitchDeg} 0 0`);
         rayEl.setAttribute(
           'raycaster',
-          `objects: .vr-ui-panel; far: ${c.rayFar}; enabled: false; showLine: false; lineColor: ${cfg.popup.accentColor}`
+          `objects: .vr-ui-panel; far: ${c.rayFar}; enabled: false; showLine: true; lineColor: ${cfg.popup.accentColor}; lineOpacity: 0.9`
         );
+        rayEl.setAttribute('line', 'visible: false');
         hand.appendChild(rayEl);
+
+        rayDot = document.createElement('a-sphere');
+        rayDot.setAttribute('radius', '0.012');
+        rayDot.setAttribute('material', 'color: #facc15; shader: flat; transparent: true; opacity: 0.99; depthTest: false; depthWrite: false');
+        rayDot.setAttribute('visible', 'false');
+        scene.appendChild(rayDot);
+        rayDot.addEventListener('loaded', () => {
+          const mesh = rayDot.getObject3D('mesh');
+          if (mesh) mesh.renderOrder = 10000;
+        });
       }
       const dot = document.createElement('a-sphere');
       dot.setAttribute('radius', '0.025');
@@ -285,6 +296,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
     this.leftObj = leftHand.object3D;
     this.rightObj = rightHand.object3D;
     this.hudEl = hud;
+
     const uiCanvas = document.getElementById('ui-canvas-2d');
     const uiCtx = uiCanvas.getContext('2d');
     const vrTex = new THREE.CanvasTexture(uiCanvas);
@@ -307,7 +319,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
         mesh.renderOrder = 9999;
       }
     });
-
     const applyLayerState = (layer) => {
       layer.meshes.forEach((m) => { m.visible = layer.visible; });
       const op = layer.hasOpacity ? layer.opacity : 1.0;
@@ -412,7 +423,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
         y += 68;
       });
 
-      // VR Controls HUD toggle
       roundRect(32, y - 18, 36, 36, 8);
       uiCtx.fillStyle = showHud ? cfg.popup.accentColor : '#334155';
       uiCtx.fill();
@@ -445,7 +455,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
       uiCtx.stroke();
       y += 22;
 
-      // Bookmark pills + Add Bookmark + Copy JSON
       let bx = 32;
       const bw = 222, bh = 44, gap = 14;
       const placePill = (label, bg, border, onClick, onDel) => {
@@ -572,8 +581,13 @@ AFRAME.registerComponent('dual-mode-navigator', {
       uiCanvas.style.display = (menuOpen && !inVr) ? 'block' : 'none';
       vrPanelEl.setAttribute('visible', menuOpen && inVr);
       if (rayEl) {
-        rayEl.setAttribute('raycaster', 'enabled', menuOpen && inVr);
-        rayEl.setAttribute('raycaster', 'showLine', menuOpen && inVr);
+        const showRay = menuOpen && inVr;
+        rayEl.setAttribute('raycaster', 'enabled', showRay);
+        rayEl.setAttribute('raycaster', 'showLine', showRay);
+        rayEl.setAttribute('line', 'visible', showRay);
+      }
+      if (rayDot && (!menuOpen || !inVr)) {
+        rayDot.setAttribute('visible', 'false');
       }
       if (menuOpen) {
         drawUi();
@@ -592,7 +606,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
     };
     const toggleMenu = () => setMenuOpen(!menuOpen);
 
-    // 2D pointer events directly on #ui-canvas-2d
     uiCanvas.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -608,7 +621,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
     uiCanvas.addEventListener('pointerup', () => handleCanvasPointer(0, 0, 'up'));
     uiCanvas.addEventListener('pointercancel', () => handleCanvasPointer(0, 0, 'up'));
 
-    // VR trigger events on the exact same canvas via raycaster UV
     const getVrUv = () => {
       if (!rayEl || !rayEl.components.raycaster) return null;
       const hit = rayEl.components.raycaster.getIntersection(vrPanelEl);
@@ -651,6 +663,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
       keepHudOnTop();
       sync2dUi();
     };
+
     const applyTextureFiltering = () => {
       const mesh = mineEl.getObject3D('mesh');
       const maxAniso = scene.renderer ? scene.renderer.capabilities.getMaxAnisotropy() : 4;
@@ -726,7 +739,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
       this.orbit.phi = THREE.MathUtils.degToRad(58);
       this.orbit.radius = 1.65 * (0.0016 / (scale || 0.0016));
     };
-
     const applyBookmark = (bm) => {
       this.mode = bm.mode || 'human';
       setMobileGyro(this.mode === 'human' && !isHeadsetPresenting());
@@ -825,6 +837,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
       setMenuOpen(false);
       requestAnimationFrame(() => this.applyDefaultView());
     });
+
     leftHand.addEventListener('thumbstickmoved', (e) => { this.leftStick.x = e.detail.x; this.leftStick.y = e.detail.y; });
     rightHand.addEventListener('thumbstickmoved', (e) => { this.rightStick.x = e.detail.x; this.rightStick.y = e.detail.y; });
     leftHand.addEventListener('triggerdown', () => { this.triggers.left = true; });
@@ -995,11 +1008,24 @@ AFRAME.registerComponent('dual-mode-navigator', {
     };
     if (scene.hasLoaded) bind2dControls();
     else scene.addEventListener('loaded', bind2dControls, { once: true });
-  },
 
+    this.updateVrRayDot = () => {
+      if (!rayDot) return;
+      if (menuOpen && isHeadsetPresenting() && rayEl && rayEl.components.raycaster) {
+        const hit = rayEl.components.raycaster.getIntersection(vrPanelEl);
+        if (hit && hit.point) {
+          rayDot.object3D.position.copy(hit.point);
+          rayDot.setAttribute('visible', 'true');
+          return;
+        }
+      }
+      rayDot.setAttribute('visible', 'false');
+    };
+  },
   tick: function (time, timeDelta) {
     if (!this.mineObj || !this.cfg) return;
     if (this.updateVrSliderDrag) this.updateVrSliderDrag();
+    if (this.updateVrRayDot) this.updateVrRayDot();
     const c = this.cfg.controls;
     const t = this.cfg.views.tabletop;
     const dt = timeDelta / 1000.0;
