@@ -21,9 +21,7 @@ const DEFAULT_CONFIG = {
     },
     human: {
       rigPos: { x: -344.5, y: 26.6, z: -296.0 },
-      rigRotY: 135,
-      corridorWalk: false,
-      corridorEyeHeight: 1.25
+      rigRotY: 135
     }
   },
   controls: {
@@ -45,13 +43,14 @@ const DEFAULT_CONFIG = {
     panelWidth: 0.84,
     rowHeight: 0.105,
     sliderWidth: 0.28,
-    bgColor: '#0f172a',
+    bgColor: '#1e293b',
     accentColor: '#38bdf8',
-    saveColor: '#15803d',
-    resetColor: '#b91c1c',
+    saveColor: '#16a34a',
+    resetColor: '#dc2626',
     showHud: false
   },
-  layers: {}
+  layers: {},
+  bookmarks: []
 };
 
 async function loadJsonSafe(path) {
@@ -77,9 +76,12 @@ async function loadViewerConfig() {
     },
     controls: { ...DEFAULT_CONFIG.controls, ...(userCfg.controls || {}) },
     popup: { ...DEFAULT_CONFIG.popup, ...(userCfg.popup || {}) },
-    layers: userCfg.layers || {}
+    layers: userCfg.layers || {},
+    bookmarks: Array.isArray(userCfg.bookmarks) ? userCfg.bookmarks : []
   };
 }
+const BOOKMARKS_KEY = 'aikenhead_view_bookmarks_v1';
+
 function readSavedPrefs() {
   try {
     const raw = window.localStorage.getItem('aikenhead_vr_defaults_v1');
@@ -89,27 +91,26 @@ function readSavedPrefs() {
   }
 }
 
-function extractTeleports(raw) {
-  if (!raw || typeof raw !== 'object') return [];
-  const entries = Array.isArray(raw)
-    ? raw.map((item, i) => [item.name || item.label || `Spot ${i + 1}`, item])
-    : Object.entries(raw);
-  const out = [];
-  entries.forEach(([key, val]) => {
-    const pt = (val && (val.rigPos || val.pos || val.position)) || val;
-    if (pt && typeof pt.x === 'number' && typeof pt.y === 'number' && typeof pt.z === 'number') {
-      out.push({ label: String(key).slice(0, 14), x: pt.x, y: pt.y, z: pt.z, rotY: val.rigRotY || 0 });
+function loadBookmarks(configBookmarks) {
+  try {
+    const raw = window.localStorage.getItem(BOOKMARKS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
     }
-  });
-  return out;
+  } catch (_) {}
+  return Array.isArray(configBookmarks) ? [...configBookmarks] : [];
+}
+
+function saveBookmarks(list) {
+  try {
+    window.localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(list));
+  } catch (_) {}
 }
 
 AFRAME.registerComponent('dual-mode-navigator', {
   init: async function () {
-    const [cfg, rawSpawns] = await Promise.all([
-      loadViewerConfig(),
-      loadJsonSafe('./spawn_points.json')
-    ]);
+    const cfg = await loadViewerConfig();
     this.cfg = cfg;
     const c = cfg.controls;
     const g = cfg.graphics;
@@ -138,13 +139,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
     const initialShowHud = saved && typeof saved.showHud === 'boolean' ? saved.showHud : defaultShowHud;
 
     this.mode = cfg.views.defaultMode || 'tabletop';
-    this.corridorWalk = saved && typeof saved.corridorWalk === 'boolean'
-      ? saved.corridorWalk
-      : Boolean(cfg.views.human.corridorWalk);
-    this.roadMeshes = [];
-    this.downRay = new THREE.Raycaster();
-    this.downDir = new THREE.Vector3(0, -1, 0);
-    this.probeOrigin = new THREE.Vector3();
+    this.bookmarks = loadBookmarks(cfg.bookmarks);
     this.grips = { left: false, right: false };
     this.triggers = { left: false, right: false };
     this.leftStick = { x: 0, y: 0 };
@@ -238,31 +233,35 @@ AFRAME.registerComponent('dual-mode-navigator', {
     this.rightObj = rightHand.object3D;
     this.hudEl = hud;
 
+    let drawerOpen = false;
     const sync2dUi = () => {
       const bar = document.getElementById('ui-bar');
       const hint = document.getElementById('ui-hint');
       const modeBtn = document.getElementById('btn-mode');
+      const drawer = document.getElementById('drawer-2d');
       const stickEl = document.getElementById('touch-stick');
       const liftEl = document.getElementById('touch-lift');
       const inVr = isHeadsetPresenting();
       const showTouchHuman = !inVr && isTouchDevice() && this.mode === 'human';
       if (bar) bar.style.display = inVr ? 'none' : 'flex';
+      if (drawer && inVr) {
+        drawerOpen = false;
+        drawer.style.display = 'none';
+      }
       if (hint) hint.style.display = inVr ? 'none' : '';
       if (stickEl) stickEl.style.display = showTouchHuman ? 'block' : 'none';
-      if (liftEl) liftEl.style.display = (showTouchHuman && !this.corridorWalk) ? 'flex' : 'none';
+      if (liftEl) liftEl.style.display = showTouchHuman ? 'flex' : 'none';
       if (modeBtn) modeBtn.textContent = this.mode === 'tabletop' ? 'Human View' : 'Tabletop View';
       if (hint) {
         hint.textContent = this.mode === 'tabletop'
           ? 'Drag: Orbit · Right-Drag / Shift: Pan · Scroll: Zoom · Double-Click: Reset'
-          : 'Drag: Look · WASD / Arrows: Move (Shift: Sprint) · Scroll: Step · Double-Click: Reset';
+          : 'Drag: Look · WASD / Arrows: Move (Shift: Sprint) · Q/E: Down/Up · Double-Click: Reset';
       }
     };
 
     this.updateHudText = () => {
       if (this.mode === 'tabletop') {
         this.hudEl.setAttribute('value', 'TABLETOP: L-Stick Spin/Depth (+Trigger Zoom) | R-Stick Pan | Grip Grab | Stick Click Menu | A/X Human | B/Y Reset');
-      } else if (this.corridorWalk) {
-        this.hudEl.setAttribute('value', 'CORRIDOR WALK: L-Stick Walk | R-Stick Turn | Stick Click Menu | A/X Tabletop | B/Y Reset');
       } else {
         this.hudEl.setAttribute('value', 'HUMAN FLY: L-Stick Move | R-Stick Lift/Turn | Trigger Sprint | Stick Click Menu | A/X Tabletop | B/Y Reset');
       }
@@ -318,60 +317,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
       }
     };
 
-    const setMobileFullscreen = (enable) => {
-      if (isHeadsetPresenting() || !isTouchDevice()) return;
-      const docEl = document.documentElement;
-      if (enable) {
-        const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
-        if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
-          req.call(docEl).catch(() => {});
-        }
-      } else {
-        const exit = document.exitFullscreen || document.webkitExitFullscreen;
-        if (exit && (document.fullscreenElement || document.webkitFullscreenElement)) {
-          exit.call(document).catch(() => {});
-        }
-      }
-    };
-
-    const teleports = extractTeleports(rawSpawns);
-    const initLayerMenu = () => {
-      const mesh = mineEl.getObject3D('mesh');
-      const menuComp = popupEl.components['vr-layer-menu'];
-      if (!mesh || !menuComp || menuComp.layers.length > 0) return;
-
-      this.roadMeshes = [];
-      mesh.traverse((node) => {
-        const tag = `${node.name || ''} ${(node.parent && node.parent.name) || ''}`;
-        if (node.isMesh && /_roads_/i.test(tag)) this.roadMeshes.push(node);
-      });
-
-      menuComp.setConfig(cfg);
-      menuComp.setTeleports(teleports);
-      menuComp.setActions({
-        getHudVisible: () => this.hudEl.getAttribute('visible') !== false,
-        setHudVisible: (v) => this.hudEl.setAttribute('visible', v),
-        getCorridorWalk: () => this.corridorWalk,
-        setCorridorWalk: (v) => {
-          this.corridorWalk = v;
-          this.updateHudText();
-        },
-        resetOptions: () => {
-          this.corridorWalk = Boolean(cfg.views.human.corridorWalk);
-          this.hudEl.setAttribute('visible', defaultShowHud);
-          this.updateHudText();
-        },
-        teleportTo: (tp) => {
-          this.mode = 'human';
-          setMobileGyro(true);
-          setMobileFullscreen(true);
-          this.applyDefaultView();
-          this.rigObj.position.set(tp.x, tp.y, tp.z);
-          this.rigObj.rotation.set(0, THREE.MathUtils.degToRad(tp.rotY || 0), 0);
-        }
-      });
-      menuComp.populateFromObject3D(mesh);
-    };
     this.orbit = {
       target: new THREE.Vector3(0, 0.9, -1.2),
       theta: 0,
@@ -390,6 +335,198 @@ AFRAME.registerComponent('dual-mode-navigator', {
       );
       this.rigObj.rotation.order = 'YXZ';
       this.rigObj.rotation.set(phi - Math.PI * 0.5, theta, 0);
+    };
+
+    const applyBookmark = (bm) => {
+      this.mode = bm.mode || 'human';
+      setMobileGyro(this.mode === 'human' && !isHeadsetPresenting());
+      this.applyDefaultView();
+      if (this.mode === 'tabletop' && !isHeadsetPresenting() && bm.orbit) {
+        this.orbit.target.set(bm.orbit.tx, bm.orbit.ty, bm.orbit.tz);
+        this.orbit.theta = bm.orbit.theta;
+        this.orbit.phi = bm.orbit.phi;
+        this.orbit.radius = bm.orbit.radius;
+        syncOrbitCamera();
+      } else if (bm.rigPos) {
+        this.rigObj.position.set(bm.rigPos.x, bm.rigPos.y, bm.rigPos.z);
+        this.rigObj.rotation.set(
+          THREE.MathUtils.degToRad(bm.rigRotX || 0),
+          THREE.MathUtils.degToRad(bm.rigRotY || 0),
+          0
+        );
+      }
+      this.updateHudText();
+    };
+
+    const captureCurrentBookmark = (name) => {
+      const r = (n) => Math.round(n * 1000) / 1000;
+      const bm = { label: name, mode: this.mode };
+      if (this.mode === 'tabletop' && !isHeadsetPresenting()) {
+        bm.orbit = {
+          tx: r(this.orbit.target.x),
+          ty: r(this.orbit.target.y),
+          tz: r(this.orbit.target.z),
+          theta: r(this.orbit.theta),
+          phi: r(this.orbit.phi),
+          radius: r(this.orbit.radius)
+        };
+      } else {
+        bm.rigPos = { x: r(this.rigObj.position.x), y: r(this.rigObj.position.y), z: r(this.rigObj.position.z) };
+        bm.rigRotX = r(THREE.MathUtils.radToDeg(this.rigObj.rotation.x));
+        bm.rigRotY = r(THREE.MathUtils.radToDeg(this.rigObj.rotation.y));
+      }
+      this.bookmarks.push(bm);
+      saveBookmarks(this.bookmarks);
+      const menuComp = popupEl.components['vr-layer-menu'];
+      if (menuComp) menuComp.setTeleports(this.bookmarks);
+    };
+
+    const initLayerMenu = () => {
+      const mesh = mineEl.getObject3D('mesh');
+      const menuComp = popupEl.components['vr-layer-menu'];
+      if (!mesh || !menuComp || menuComp.layers.length > 0) return;
+
+      menuComp.setConfig(cfg);
+      menuComp.setTeleports(this.bookmarks);
+      menuComp.setActions({
+        getHudVisible: () => this.hudEl.getAttribute('visible') !== false,
+        setHudVisible: (v) => this.hudEl.setAttribute('visible', v),
+        resetOptions: () => {
+          this.hudEl.setAttribute('visible', defaultShowHud);
+          this.updateHudText();
+        },
+        teleportTo: (bm) => applyBookmark(bm)
+      });
+      menuComp.populateFromObject3D(mesh);
+    };
+    const render2dDrawer = () => {
+      const drawer = document.getElementById('drawer-2d');
+      const btn = document.getElementById('btn-layers');
+      if (!drawer) return;
+      if (btn) btn.classList.toggle('active', drawerOpen);
+      drawer.style.display = drawerOpen ? 'block' : 'none';
+      if (!drawerOpen) return;
+
+      initLayerMenu();
+      const menuComp = popupEl.components['vr-layer-menu'];
+      if (!menuComp) return;
+
+      drawer.innerHTML = '<h3>Layers &amp; View Bookmarks</h3>';
+      menuComp.layers.forEach((layer) => {
+        const row = document.createElement('div');
+        row.className = 'd2-row';
+        const lbl = document.createElement('label');
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = layer.visible;
+        chk.addEventListener('change', () => {
+          if (typeof menuComp.setLayerVisible === 'function') menuComp.setLayerVisible(layer, chk.checked);
+          else {
+            layer.visible = chk.checked;
+            layer.meshes.forEach((m) => { m.visible = chk.checked; });
+          }
+        });
+        const displayName = layer.label || layer.name || layer.title || layer.id || 'Layer';
+        lbl.appendChild(chk);
+        lbl.appendChild(document.createTextNode(displayName));
+        row.appendChild(lbl);
+
+        if (layer.hasOpacity) {
+          const rng = document.createElement('input');
+          rng.type = 'range';
+          rng.min = '0';
+          rng.max = '100';
+          rng.value = String(Math.round((layer.opacity ?? 1) * 100));
+          const valSpan = document.createElement('span');
+          valSpan.className = 'd2-val';
+          valSpan.textContent = `${rng.value}%`;
+          rng.addEventListener('input', () => {
+            const op = Number(rng.value) / 100;
+            valSpan.textContent = `${rng.value}%`;
+            if (typeof menuComp.setLayerOpacity === 'function') menuComp.setLayerOpacity(layer, op);
+            else {
+              layer.opacity = op;
+              layer.materials.forEach((mat) => {
+                mat.opacity = op;
+                mat.transparent = op < 0.999;
+                mat.depthWrite = op >= 0.999;
+                mat.needsUpdate = true;
+              });
+            }
+          });
+          row.appendChild(rng);
+          row.appendChild(valSpan);
+        }
+        drawer.appendChild(row);
+      });
+
+      const spots = document.createElement('div');
+      spots.className = 'd2-spots';
+      this.bookmarks.forEach((bm, idx) => {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'display:inline-flex;align-items:center;gap:2px;';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = bm.label;
+        b.addEventListener('click', () => {
+          applyBookmark(bm);
+          drawerOpen = false;
+          render2dDrawer();
+        });
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.textContent = '×';
+        del.title = 'Remove bookmark';
+        del.style.cssText = 'padding:6px 7px;background:#475569;';
+        del.addEventListener('click', () => {
+          this.bookmarks.splice(idx, 1);
+          saveBookmarks(this.bookmarks);
+          render2dDrawer();
+        });
+        wrap.appendChild(b);
+        wrap.appendChild(del);
+        spots.appendChild(wrap);
+      });
+
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.textContent = '+ Bookmark View';
+      addBtn.style.cssText = 'background:#0284c7;border-color:#7dd3fc;';
+      addBtn.addEventListener('click', () => {
+        const fallback = `View ${this.bookmarks.length + 1}`;
+        const name = window.prompt('Bookmark name:', fallback);
+        if (name && name.trim()) {
+          captureCurrentBookmark(name.trim().slice(0, 18));
+          render2dDrawer();
+        }
+      });
+      spots.appendChild(addBtn);
+
+      if (this.bookmarks.length > 0) {
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.textContent = 'Copy JSON';
+        copyBtn.addEventListener('click', () => {
+          const json = JSON.stringify(this.bookmarks, null, 2);
+          if (navigator.clipboard) navigator.clipboard.writeText(json).catch(() => {});
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = 'Copy JSON'; }, 1400);
+        });
+        spots.appendChild(copyBtn);
+      }
+      drawer.appendChild(spots);
+
+      const actions = document.createElement('div');
+      actions.className = 'd2-actions';
+      actions.innerHTML = '<button id="d2-save" type="button">Save Default</button><button id="d2-reset" type="button">Reset Defaults</button>';
+      actions.querySelector('#d2-save').addEventListener('click', () => {
+        if (typeof menuComp.saveDefaults === 'function') menuComp.saveDefaults();
+      });
+      actions.querySelector('#d2-reset').addEventListener('click', () => {
+        if (typeof menuComp.resetDefaults === 'function') menuComp.resetDefaults();
+        render2dDrawer();
+      });
+      drawer.appendChild(actions);
     };
 
     const computeMineCenter = () => {
@@ -411,15 +548,19 @@ AFRAME.registerComponent('dual-mode-navigator', {
 
     let popupOpen = false;
     const togglePopup = () => {
+      if (!isHeadsetPresenting()) {
+        drawerOpen = !drawerOpen;
+        render2dDrawer();
+        return;
+      }
       popupOpen = !popupOpen;
       popupEl.setAttribute('visible', popupOpen);
       if (!popupOpen && popupEl.components['vr-layer-menu']) {
         popupEl.components['vr-layer-menu'].activeDrag = null;
       }
       if (rayEl) {
-        const useRay = popupOpen && isHeadsetPresenting();
-        rayEl.setAttribute('raycaster', 'enabled', useRay);
-        rayEl.setAttribute('raycaster', 'showLine', useRay);
+        rayEl.setAttribute('raycaster', 'enabled', popupOpen);
+        rayEl.setAttribute('raycaster', 'showLine', popupOpen);
       }
       if (popupOpen) {
         initLayerMenu();
@@ -428,15 +569,13 @@ AFRAME.registerComponent('dual-mode-navigator', {
         const camQuat = new THREE.Quaternion();
         camEl.object3D.getWorldPosition(camPos);
         camEl.object3D.getWorldQuaternion(camQuat);
-        const dist = isHeadsetPresenting() ? cfg.popup.distance : 0.95;
-        const forward = new THREE.Vector3(0, 0, -dist).applyQuaternion(camQuat);
+        const forward = new THREE.Vector3(0, 0, -cfg.popup.distance).applyQuaternion(camQuat);
         popupEl.object3D.position.copy(camPos).add(forward);
         popupEl.object3D.lookAt(camPos);
         popupEl.object3D.updateMatrixWorld(true);
         if (popupEl.components['vr-layer-menu']) popupEl.components['vr-layer-menu'].bringToFront();
       }
     };
-
     this.applyDefaultView = () => {
       const inVr = isHeadsetPresenting();
       this.rigObj.rotation.order = 'YXZ';
@@ -454,7 +593,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
         );
         if (!inVr) {
           setMobileGyro(false);
-          setMobileFullscreen(false);
           this.mineObj.updateMatrixWorld(true);
           computeMineCenter();
           syncOrbitCamera();
@@ -504,6 +642,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
       if (popupOpen) togglePopup();
       requestAnimationFrame(() => this.applyDefaultView());
     });
+
     leftHand.addEventListener('thumbstickmoved', (e) => { this.leftStick.x = e.detail.x; this.leftStick.y = e.detail.y; });
     rightHand.addEventListener('thumbstickmoved', (e) => { this.rightStick.x = e.detail.x; this.rightStick.y = e.detail.y; });
     leftHand.addEventListener('triggerdown', () => { this.triggers.left = true; });
@@ -538,7 +677,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
     const toggleMode = () => {
       this.mode = (this.mode === 'tabletop') ? 'human' : 'tabletop';
       setMobileGyro(this.mode === 'human');
-      setMobileFullscreen(this.mode === 'human');
       this.applyDefaultView();
     };
     rightHand.addEventListener('abuttondown', toggleMode);
@@ -551,7 +689,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
 
     const keyTarget = (c.toggleKey || 'l').toLowerCase();
     window.addEventListener('keydown', (evt) => {
-      if (!evt.key) return;
+      if (!evt.key || evt.target.tagName === 'INPUT') return;
       const k = evt.key.toLowerCase();
       this.keys[k] = true;
       if (k === keyTarget) togglePopup();
@@ -575,7 +713,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
       this.orbit.target.addScaledVector(up, dy * panScale);
       syncOrbitCamera();
     };
-
     const bind2dControls = () => {
       const stickEl = document.getElementById('touch-stick');
       const knobEl = document.getElementById('touch-knob');
@@ -630,69 +767,28 @@ AFRAME.registerComponent('dual-mode-navigator', {
       };
       bindLiftBtn('btn-fly-up', 1);
       bindLiftBtn('btn-fly-down', -1);
+
       const canvas = scene.canvas || (scene.renderer && scene.renderer.domElement);
       if (!canvas) return;
-      const uiRay = new THREE.Raycaster();
-      const ndc = new THREE.Vector2();
-      let ptrDown = false, ptrBtn = 0, downX = 0, downY = 0, lastX = 0, lastY = 0, moved = false;
+      let ptrDown = false, ptrBtn = 0, lastX = 0, lastY = 0;
       let pinchDist = 0, pinchMidX = 0, pinchMidY = 0;
       canvas.style.touchAction = 'none';
-
-      const setNdc = (clientX, clientY) => {
-        const rect = canvas.getBoundingClientRect();
-        ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-        ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      };
-
-      const raycastPopup = (clientX, clientY, type) => {
-        if (!popupOpen || !scene.camera) return false;
-        setNdc(clientX, clientY);
-        uiRay.setFromCamera(ndc, scene.camera);
-        const hits = uiRay.intersectObjects(popupEl.object3D.children, true);
-        const uiHit = hits.find((h) => {
-          let o = h.object;
-          while (o) {
-            if (o.el && o.el.classList && o.el.classList.contains('vr-ui')) return true;
-            o = o.parent;
-          }
-          return false;
-        });
-        if (!uiHit) return false;
-        let target = uiHit.object;
-        while (target && (!target.el || !target.el.classList || !target.el.classList.contains('vr-ui'))) {
-          target = target.parent;
-        }
-        if (target && target.el) {
-          target.el.emit(type, { intersection: uiHit }, false);
-          return true;
-        }
-        return false;
-      };
 
       canvas.addEventListener('contextmenu', (e) => e.preventDefault());
       canvas.addEventListener('dblclick', () => { if (!isHeadsetPresenting()) this.applyDefaultView(); });
       canvas.addEventListener('pointerdown', (e) => {
         if (isHeadsetPresenting()) return;
-        ptrDown = true; ptrBtn = e.button; moved = false;
-        downX = lastX = e.clientX; downY = lastY = e.clientY;
-        if (popupOpen) raycastPopup(e.clientX, e.clientY, 'mousedown');
+        ptrDown = true;
+        ptrBtn = e.button;
+        lastX = e.clientX;
+        lastY = e.clientY;
       });
-      window.addEventListener('pointerup', (e) => {
-        if (ptrDown && !isHeadsetPresenting() && popupOpen) {
-          raycastPopup(e.clientX, e.clientY, 'mouseup');
-          if (!moved) raycastPopup(e.clientX, e.clientY, 'click');
-        }
-        ptrDown = false;
-      });
+      window.addEventListener('pointerup', () => { ptrDown = false; });
       window.addEventListener('pointermove', (e) => {
         if (!ptrDown || isHeadsetPresenting()) return;
         const dx = e.clientX - lastX, dy = e.clientY - lastY;
-        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) moved = true;
-        lastX = e.clientX; lastY = e.clientY;
-        if (popupOpen && popupEl.components['vr-layer-menu'] && popupEl.components['vr-layer-menu'].activeDrag) {
-          raycastPopup(e.clientX, e.clientY, 'mousemove');
-          return;
-        }
+        lastX = e.clientX;
+        lastY = e.clientY;
         if (this.mode === 'tabletop') {
           if (ptrBtn === 2 || e.shiftKey) {
             panOrbitTarget(dx, dy);
@@ -738,19 +834,13 @@ AFRAME.registerComponent('dual-mode-navigator', {
           }
           panOrbitTarget(mx - pinchMidX, my - pinchMidY);
         }
-        pinchDist = d; pinchMidX = mx; pinchMidY = my;
+        pinchDist = d;
+        pinchMidX = mx;
+        pinchMidY = my;
       }, { passive: true });
     };
     if (scene.hasLoaded) bind2dControls();
     else scene.addEventListener('loaded', bind2dControls, { once: true });
-  },
-  sampleRoadFloor: function (x, z, refFloorY) {
-    if (!this.roadMeshes || this.roadMeshes.length === 0) return null;
-    this.probeOrigin.set(x, refFloorY + 0.8, z);
-    this.downRay.set(this.probeOrigin, this.downDir);
-    this.downRay.far = 3.0;
-    const hits = this.downRay.intersectObjects(this.roadMeshes, false);
-    return hits.length > 0 ? hits[0].point.y : null;
   },
 
   tick: function (time, timeDelta) {
@@ -824,28 +914,11 @@ AFRAME.registerComponent('dual-mode-navigator', {
         forward.y = 0;
         forward.normalize();
         const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-        const dx = (forward.x * -moveY + right.x * moveX) * walkSpeed * dt;
-        const dz = (forward.z * -moveY + right.z * moveX) * walkSpeed * dt;
-
-        if (this.corridorWalk && this.roadMeshes.length > 0) {
-          const eyeH = this.cfg.views.human.corridorEyeHeight || 1.25;
-          const fx = this.sampleRoadFloor(this.rigObj.position.x + dx, this.rigObj.position.z, this.rigObj.position.y - eyeH);
-          if (fx !== null) {
-            this.rigObj.position.x += dx;
-            this.rigObj.position.y = fx + eyeH;
-          }
-          const fz = this.sampleRoadFloor(this.rigObj.position.x, this.rigObj.position.z + dz, this.rigObj.position.y - eyeH);
-          if (fz !== null) {
-            this.rigObj.position.z += dz;
-            this.rigObj.position.y = fz + eyeH;
-          }
-        } else {
-          this.rigObj.position.x += dx;
-          this.rigObj.position.z += dz;
-        }
+        this.rigObj.position.x += (forward.x * -moveY + right.x * moveX) * walkSpeed * dt;
+        this.rigObj.position.z += (forward.z * -moveY + right.z * moveX) * walkSpeed * dt;
       }
       const keyLift = (this.keys.e || this.keys[' '] ? 1 : 0) - (this.keys.q || this.keys.c ? 1 : 0) || this.touchLift;
-      if (!this.corridorWalk && (Math.abs(this.rightStick.y) > c.humanRightStickDeadzone || keyLift !== 0)) {
+      if (Math.abs(this.rightStick.y) > c.humanRightStickDeadzone || keyLift !== 0) {
         const liftVal = Math.abs(this.rightStick.y) > c.humanRightStickDeadzone ? -this.rightStick.y : keyLift;
         this.rigObj.position.y += liftVal * liftSpeed * dt;
       }

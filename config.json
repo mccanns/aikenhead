@@ -48,10 +48,10 @@
     "panelWidth": 0.84,
     "rowHeight": 0.105,
     "sliderWidth": 0.28,
-    "bgColor": "#0f172a",
+    "bgColor": "#1e293b",
     "accentColor": "#38bdf8",
-    "saveColor": "#15803d",
-    "resetColor": "#b91c1c",
+    "saveColor": "#16a34a",
+    "resetColor": "#dc2626",
     "showHud": false
   },
   "layers": {
