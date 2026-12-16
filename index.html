@@ -8,8 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <title>Aikenhead Colliery — 3D &amp; VR Viewer</title>
   <script src="./aframe.min.js"></script>
-  <script src="./layer-menu.js?v=6"></script>
-  <script src="./navigator.js?v=6"></script>
+  <script src="./navigator.js?v=8"></script>
   <style>
     html, body {
       position: fixed;
@@ -49,121 +48,21 @@
       -webkit-backdrop-filter: blur(8px);
       touch-action: manipulation;
     }
-    #ui-bar button:hover {
-      background: rgba(51, 65, 85, 0.96);
-      border-color: #38bdf8;
-    }
-    #ui-bar button.active {
-      background: #0284c7;
-      border-color: #7dd3fc;
-      color: #ffffff;
-    }
-    #drawer-2d {
+    #ui-bar button:hover { background: rgba(51, 65, 85, 0.96); border-color: #38bdf8; }
+    #ui-bar button.active { background: #0284c7; border-color: #7dd3fc; color: #ffffff; }
+    #ui-canvas-2d {
       position: fixed;
       top: calc(max(14px, env(safe-area-inset-top)) + 46px);
       left: max(14px, env(safe-area-inset-left));
-      width: min(320px, calc(100vw - 28px));
-      max-height: calc(100dvh - 80px);
-      overflow-y: auto;
+      width: min(340px, calc(100vw - 28px));
+      height: auto;
       z-index: 9999;
       display: none;
-      background: rgba(30, 41, 59, 0.95);
-      color: #f8fafc;
-      border: 1px solid rgba(148, 163, 184, 0.5);
-      border-radius: 12px;
-      padding: 14px 16px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-    }
-    #drawer-2d h3 {
-      margin: 0 0 10px 0;
-      font-size: 14px;
-      font-weight: 700;
-      color: #e2e8f0;
-      letter-spacing: 0.02em;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.25);
-      padding-bottom: 8px;
-    }
-    .d2-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin: 10px 0;
-      font-size: 13px;
-    }
-    .d2-row label {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      cursor: pointer;
-      font-weight: 500;
-      color: #f1f5f9;
-      min-width: 118px;
-    }
-    .d2-row input[type="checkbox"] {
-      width: 16px;
-      height: 16px;
-      accent-color: #38bdf8;
+      border-radius: 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+      touch-action: none;
       cursor: pointer;
     }
-    .d2-row input[type="range"] {
-      flex: 1;
-      accent-color: #38bdf8;
-      cursor: pointer;
-      height: 6px;
-    }
-    .d2-val {
-      width: 36px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      font-size: 12px;
-      color: #cbd5e1;
-    }
-    .d2-spots {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin: 12px 0;
-      padding-top: 10px;
-      border-top: 1px solid rgba(148, 163, 184, 0.25);
-    }
-    .d2-spots button {
-      background: #334155;
-      color: #f8fafc;
-      border: 1px solid rgba(148, 163, 184, 0.4);
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .d2-spots button:hover {
-      background: #0284c7;
-      border-color: #7dd3fc;
-    }
-    .d2-actions {
-      display: flex;
-      gap: 8px;
-      margin-top: 12px;
-      padding-top: 10px;
-      border-top: 1px solid rgba(148, 163, 184, 0.25);
-    }
-    .d2-actions button {
-      flex: 1;
-      border: none;
-      border-radius: 7px;
-      padding: 8px 10px;
-      font-size: 12px;
-      font-weight: 700;
-      color: #ffffff;
-      cursor: pointer;
-    }
-    #d2-save { background: #16a34a; }
-    #d2-save:hover { background: #15803d; }
-    #d2-reset { background: #dc2626; }
-    #d2-reset:hover { background: #b91c1c; }
     #ui-hint {
       position: fixed;
       bottom: 14px;
@@ -230,7 +129,7 @@
     <button id="btn-mode" type="button">Human View</button>
     <button id="btn-reset" type="button">Reset View</button>
   </div>
-  <div id="drawer-2d"></div>
+  <canvas id="ui-canvas-2d" width="760" height="720"></canvas>
   <div id="ui-hint">Drag: Orbit · Right-Drag / Shift: Pan · Scroll: Zoom · Double-Click: Reset</div>
   <div id="touch-stick"><div id="touch-knob"></div></div>
   <div id="touch-lift">
