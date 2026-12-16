@@ -8,13 +8,11 @@
   <script src="./navigator.js"></script>
 </head>
 <body>
-  <a-scene
-    dual-mode-navigator
-    background="color: #0f131a"
-    renderer="antialias: false; colorManagement: true; powerPreference: high-performance"
-    webxr="optionalFeatures: local-floor, bounded-floor"
-    cursor="rayOrigin: mouse"
-    raycaster="objects: .vr-ui"
-  ></a-scene>
+<a-scene
+  background="color: #0b1120"
+  renderer="antialias: true; highRefreshRate: true; precision: high"
+  webxr="optionalFeatures: local-floor, bounded-floor, hand-tracking; foveationLevel: 1"
+  dual-mode-navigator>
+</a-scene>
 </body>
 </html>

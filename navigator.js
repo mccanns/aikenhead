@@ -1,5 +1,11 @@
 const DEFAULT_CONFIG = {
   model: { url: 'aikenhead_mine_quest.glb', version: '1' },
+  graphics: {
+    antialias: true,
+    framebufferScaleFactor: 1.3,
+    foveationLevel: 1,
+    maxAnisotropy: 8
+  },
   views: {
     defaultMode: 'tabletop',
     tabletop: {
@@ -43,6 +49,7 @@ const DEFAULT_CONFIG = {
   },
   layers: {}
 };
+
 async function loadJsonSafe(path) {
   try {
     const res = await fetch(`${path}?t=${Date.now()}`, { cache: 'no-store' });
@@ -57,6 +64,7 @@ async function loadViewerConfig() {
   if (!userCfg) return DEFAULT_CONFIG;
   return {
     model: { ...DEFAULT_CONFIG.model, ...(userCfg.model || {}) },
+    graphics: { ...DEFAULT_CONFIG.graphics, ...(userCfg.graphics || {}) },
     views: {
       defaultMode: (userCfg.views && userCfg.views.defaultMode) || DEFAULT_CONFIG.views.defaultMode,
       tabletop: { ...DEFAULT_CONFIG.views.tabletop, ...((userCfg.views && userCfg.views.tabletop) || {}) },
@@ -67,7 +75,6 @@ async function loadViewerConfig() {
     layers: userCfg.layers || {}
   };
 }
-
 function readSavedPrefs() {
   try {
     const raw = window.localStorage.getItem('aikenhead_vr_defaults_v1');
@@ -91,6 +98,7 @@ function extractTeleports(raw) {
   });
   return out;
 }
+
 AFRAME.registerComponent('dual-mode-navigator', {
   init: async function () {
     const [cfg, rawSpawns] = await Promise.all([
@@ -99,7 +107,21 @@ AFRAME.registerComponent('dual-mode-navigator', {
     ]);
     this.cfg = cfg;
     const c = cfg.controls;
+    const g = cfg.graphics;
     const scene = this.el;
+
+    const applyXrGraphics = () => {
+      scene.setAttribute('webxr', `optionalFeatures: local-floor, bounded-floor, hand-tracking; foveationLevel: ${g.foveationLevel}`);
+      if (scene.renderer && scene.renderer.xr) {
+        scene.renderer.xr.setFramebufferScaleFactor(g.framebufferScaleFactor);
+        if (typeof scene.renderer.xr.setFoveation === 'function') {
+          scene.renderer.xr.setFoveation(g.foveationLevel);
+        }
+      }
+    };
+    if (scene.hasLoaded) applyXrGraphics();
+    else scene.addEventListener('loaded', applyXrGraphics, { once: true });
+
     const saved = readSavedPrefs();
     const defaultShowHud = Boolean(cfg.popup.showHud);
     const initialShowHud = saved && typeof saved.showHud === 'boolean' ? saved.showHud : defaultShowHud;
@@ -134,7 +156,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
     const ver = cfg.model.version ? `?v=${encodeURIComponent(cfg.model.version)}` : '';
     mineEl.setAttribute('gltf-model', `url(${cfg.model.url}${ver})`);
     scene.appendChild(mineEl);
-
     const rigEl = document.createElement('a-entity');
     rigEl.id = 'rig';
     scene.appendChild(rigEl);
@@ -214,6 +235,24 @@ AFRAME.registerComponent('dual-mode-navigator', {
       keepHudOnTop();
     };
 
+    const applyTextureFiltering = () => {
+      const mesh = mineEl.getObject3D('mesh');
+      const maxAniso = scene.renderer ? scene.renderer.capabilities.getMaxAnisotropy() : 4;
+      if (!mesh) return;
+      mesh.traverse((node) => {
+        if (!node.isMesh || !node.material) return;
+        const mats = Array.isArray(node.material) ? node.material : [node.material];
+        mats.forEach((m) => {
+          if (m.map) {
+            m.map.anisotropy = Math.min(g.maxAnisotropy || 8, maxAniso);
+            m.map.generateMipmaps = true;
+            m.map.minFilter = THREE.LinearMipmapLinearFilter;
+            m.map.needsUpdate = true;
+          }
+        });
+      });
+    };
+
     const teleports = extractTeleports(rawSpawns);
     const initLayerMenu = () => {
       const mesh = mineEl.getObject3D('mesh');
@@ -250,7 +289,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
       });
       menuComp.populateFromObject3D(mesh);
     };
-
     let popupOpen = false;
     const togglePopup = () => {
       popupOpen = !popupOpen;
@@ -303,12 +341,19 @@ AFRAME.registerComponent('dual-mode-navigator', {
 
     this.applyDefaultView();
     mineEl.addEventListener('model-loaded', () => {
+      applyTextureFiltering();
       this.applyDefaultView();
       initLayerMenu();
     });
-    if (mineEl.getObject3D('mesh')) initLayerMenu();
+    if (mineEl.getObject3D('mesh')) {
+      applyTextureFiltering();
+      initLayerMenu();
+    }
 
     scene.addEventListener('enter-vr', () => {
+      if (scene.renderer && scene.renderer.xr && typeof scene.renderer.xr.setFoveation === 'function') {
+        scene.renderer.xr.setFoveation(g.foveationLevel);
+      }
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           this.rigObj.updateMatrixWorld(true);
@@ -365,6 +410,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
       if (evt.key && evt.key.toLowerCase() === keyTarget) togglePopup();
     });
   },
+
   sampleRoadFloor: function (x, z, refFloorY) {
     if (!this.roadMeshes || this.roadMeshes.length === 0) return null;
     this.probeOrigin.set(x, refFloorY + 0.8, z);

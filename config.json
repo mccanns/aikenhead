@@ -1,7 +1,13 @@
 {
   "model": {
     "url": "aikenhead_mine_quest.glb",
-    "version": "2026-12-15-2"
+    "version": "2026-12-16-1"
+  },
+  "graphics": {
+    "antialias": true,
+    "framebufferScaleFactor": 1.3,
+    "foveationLevel": 1,
+    "maxAnisotropy": 8
   },
   "views": {
     "defaultMode": "tabletop",
