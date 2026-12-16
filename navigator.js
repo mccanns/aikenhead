@@ -341,7 +341,8 @@ AFRAME.registerComponent('dual-mode-navigator', {
 
     const drawUi = () => {
       const W = uiCanvas.width;
-      const rows = this.layerGroups.length + 1;
+      const inVr = isHeadsetPresenting();
+      const rows = this.layerGroups.length + (inVr ? 1 : 0);
       const bmRows = Math.max(1, Math.ceil((this.bookmarks.length + 2) / 3));
       const H = Math.max(440, 130 + rows * 68 + bmRows * 56 + 96);
       if (uiCanvas.height !== H) {
@@ -423,37 +424,31 @@ AFRAME.registerComponent('dual-mode-navigator', {
         y += 68;
       });
 
-      roundRect(32, y - 18, 36, 36, 8);
-      uiCtx.fillStyle = showHud ? cfg.popup.accentColor : '#334155';
-      uiCtx.fill();
-      uiCtx.strokeStyle = showHud ? '#7dd3fc' : '#64748b';
-      uiCtx.stroke();
-      if (showHud) {
-        uiCtx.strokeStyle = '#0f172a';
-        uiCtx.lineWidth = 4;
-        uiCtx.beginPath();
-        uiCtx.moveTo(41, y);
-        uiCtx.lineTo(48, y + 8);
-        uiCtx.lineTo(60, y - 8);
+      if (inVr) {
+        roundRect(32, y - 18, 36, 36, 8);
+        uiCtx.fillStyle = showHud ? cfg.popup.accentColor : '#334155';
+        uiCtx.fill();
+        uiCtx.strokeStyle = showHud ? '#7dd3fc' : '#64748b';
         uiCtx.stroke();
+        if (showHud) {
+          uiCtx.strokeStyle = '#0f172a';
+          uiCtx.lineWidth = 4;
+          uiCtx.beginPath();
+          uiCtx.moveTo(41, y);
+          uiCtx.lineTo(48, y + 8);
+          uiCtx.lineTo(60, y - 8);
+          uiCtx.stroke();
+        }
+        uiCtx.fillStyle = '#f1f5f9';
+        uiCtx.font = '600 25px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        uiCtx.textAlign = 'left';
+        uiCtx.fillText('VR Controls HUD', 84, y);
+        hitBoxes.push({
+          x: 28, y: y - 24, w: 300, h: 48,
+          onClick: () => { showHud = !showHud; this.hudEl.setAttribute('visible', showHud); drawUi(); }
+        });
+        y += 48;
       }
-      uiCtx.fillStyle = '#f1f5f9';
-      uiCtx.font = '600 25px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      uiCtx.textAlign = 'left';
-      uiCtx.fillText('VR Controls HUD', 84, y);
-      hitBoxes.push({
-        x: 28, y: y - 24, w: 300, h: 48,
-        onClick: () => { showHud = !showHud; this.hudEl.setAttribute('visible', showHud); drawUi(); }
-      });
-      y += 48;
-
-      uiCtx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-      uiCtx.lineWidth = 2;
-      uiCtx.beginPath();
-      uiCtx.moveTo(32, y);
-      uiCtx.lineTo(W - 32, y);
-      uiCtx.stroke();
-      y += 22;
 
       let bx = 32;
       const bw = 222, bh = 44, gap = 14;
