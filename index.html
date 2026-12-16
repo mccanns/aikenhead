@@ -2,30 +2,41 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+
   <title>Aikenhead Colliery — 3D &amp; VR Viewer</title>
   <script src="./aframe.min.js"></script>
-  <script src="./layer-menu.js?v=3"></script>
-  <script src="./navigator.js?v=3"></script>
+  <script src="./layer-menu.js?v=5"></script>
+  <script src="./navigator.js?v=5"></script>
   <style>
     html, body {
+      position: fixed;
+      inset: 0;
       margin: 0;
       padding: 0;
       width: 100%;
-      height: 100%;
+      height: 100dvh;
       overflow: hidden;
+      overscroll-behavior: none;
       background: #0b1120;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
     #ui-bar {
       position: fixed;
-      top: 14px;
-      left: 14px;
+      top: max(14px, env(safe-area-inset-top));
+      left: max(14px, env(safe-area-inset-left));
       z-index: 9999;
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
     }
+
     #ui-bar button {
       background: rgba(15, 23, 42, 0.82);
       color: #f8fafc;
@@ -38,6 +49,9 @@
       backdrop-filter: blur(6px);
       -webkit-backdrop-filter: blur(6px);
       touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
     #ui-bar button:active {
       background: rgba(56, 189, 248, 0.28);
@@ -57,6 +71,60 @@
     @media (max-width: 640px) {
       #ui-hint { display: none; }
     }
+    #touch-stick {
+      position: fixed;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      left: max(22px, env(safe-area-inset-left));
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.55);
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 9999;
+      display: none;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #touch-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 44px;
+      height: 44px;
+      margin: -22px 0 0 -22px;
+      border-radius: 50%;
+      background: rgba(56, 189, 248, 0.85);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+    #touch-lift {
+      position: fixed;
+      bottom: max(26px, env(safe-area-inset-bottom));
+      right: max(22px, env(safe-area-inset-right));
+      z-index: 9999;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #touch-lift button {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.75);
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      font-size: 18px;
+      font-weight: 700;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
   </style>
 </head>
 <body>
@@ -66,6 +134,11 @@
     <button id="btn-reset" type="button">Reset View</button>
   </div>
   <div id="ui-hint">Drag: Orbit · Right-Drag / Shift: Pan · Scroll: Zoom · Double-Click: Reset</div>
+  <div id="touch-stick"><div id="touch-knob"></div></div>
+  <div id="touch-lift">
+    <button id="btn-fly-up" type="button">▲</button>
+    <button id="btn-fly-down" type="button">▼</button>
+  </div>
   <a-scene
     background="color: #0b1120"
     renderer="antialias: true; highRefreshRate: true; precision: high"

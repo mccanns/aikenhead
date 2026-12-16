@@ -20,8 +20,8 @@ const DEFAULT_CONFIG = {
       maxScale: 0.015
     },
     human: {
-      rigPos: { x: -349.25, y: 26.6, z: -291.35 },
-      rigRotY: 180,
+      rigPos: { x: -344.5, y: 26.6, z: -296.0 },
+      rigRotY: 135,
       corridorWalk: false,
       corridorEyeHeight: 1.25
     }
@@ -31,7 +31,7 @@ const DEFAULT_CONFIG = {
     tabletopSpinDegPerSec: 65,
     tabletopZoomRate: 0.9,
     humanWalkSpeed: 4.5,
-    humanLiftSpeed: 3.5,
+    humanLiftSpeed: 14.0,
     humanTurnDegPerSec: 55,
     sprintMultiplier: 4.0,
     stickDeadzone: 0.12,
@@ -118,6 +118,9 @@ AFRAME.registerComponent('dual-mode-navigator', {
     const isHeadsetPresenting = () =>
       Boolean(scene.renderer && scene.renderer.xr && scene.renderer.xr.isPresenting);
 
+    const isTouchDevice = () =>
+      Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
     const applyXrGraphics = () => {
       scene.setAttribute('webxr', `optionalFeatures: local-floor, bounded-floor, hand-tracking; foveationLevel: ${g.foveationLevel}`);
       if (scene.renderer && scene.renderer.xr) {
@@ -147,6 +150,8 @@ AFRAME.registerComponent('dual-mode-navigator', {
     this.leftStick = { x: 0, y: 0 };
     this.rightStick = { x: 0, y: 0 };
     this.keys = {};
+    this.touchMove = { x: 0, y: 0 };
+    this.touchLift = 0;
     this.prevPos = new THREE.Vector3();
     this.prevQuat = new THREE.Quaternion();
     this.prevDist = 0;
@@ -237,9 +242,14 @@ AFRAME.registerComponent('dual-mode-navigator', {
       const bar = document.getElementById('ui-bar');
       const hint = document.getElementById('ui-hint');
       const modeBtn = document.getElementById('btn-mode');
+      const stickEl = document.getElementById('touch-stick');
+      const liftEl = document.getElementById('touch-lift');
       const inVr = isHeadsetPresenting();
+      const showTouchHuman = !inVr && isTouchDevice() && this.mode === 'human';
       if (bar) bar.style.display = inVr ? 'none' : 'flex';
       if (hint) hint.style.display = inVr ? 'none' : '';
+      if (stickEl) stickEl.style.display = showTouchHuman ? 'block' : 'none';
+      if (liftEl) liftEl.style.display = (showTouchHuman && !this.corridorWalk) ? 'flex' : 'none';
       if (modeBtn) modeBtn.textContent = this.mode === 'tabletop' ? 'Human View' : 'Tabletop View';
       if (hint) {
         hint.textContent = this.mode === 'tabletop'
@@ -259,7 +269,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
       keepHudOnTop();
       sync2dUi();
     };
-
     const applyTextureFiltering = () => {
       const mesh = mineEl.getObject3D('mesh');
       const maxAniso = scene.renderer ? scene.renderer.capabilities.getMaxAnisotropy() : 4;
@@ -276,6 +285,53 @@ AFRAME.registerComponent('dual-mode-navigator', {
           }
         });
       });
+    };
+
+    const setMobileGyro = (enable) => {
+      if (isHeadsetPresenting()) return;
+      if (!enable || !isTouchDevice()) {
+        camEl.setAttribute('look-controls', 'enabled: false; magicWindowTrackingEnabled: false');
+        this.camObj.rotation.set(0, 0, 0);
+        return;
+      }
+      const activateGyro = () => {
+        camEl.setAttribute(
+          'look-controls',
+          'enabled: true; magicWindowTrackingEnabled: true; touchEnabled: false; mouseEnabled: false'
+        );
+      };
+      if (typeof DeviceOrientationEvent !== 'undefined' &&
+          typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission()
+          .then((state) => {
+            if (state === 'granted') {
+              if (typeof DeviceMotionEvent !== 'undefined' &&
+                  typeof DeviceMotionEvent.requestPermission === 'function') {
+                DeviceMotionEvent.requestPermission().catch(() => {});
+              }
+              activateGyro();
+            }
+          })
+          .catch(() => {});
+      } else {
+        activateGyro();
+      }
+    };
+
+    const setMobileFullscreen = (enable) => {
+      if (isHeadsetPresenting() || !isTouchDevice()) return;
+      const docEl = document.documentElement;
+      if (enable) {
+        const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+        if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
+          req.call(docEl).catch(() => {});
+        }
+      } else {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit && (document.fullscreenElement || document.webkitFullscreenElement)) {
+          exit.call(document).catch(() => {});
+        }
+      }
     };
 
     const teleports = extractTeleports(rawSpawns);
@@ -307,6 +363,8 @@ AFRAME.registerComponent('dual-mode-navigator', {
         },
         teleportTo: (tp) => {
           this.mode = 'human';
+          setMobileGyro(true);
+          setMobileFullscreen(true);
           this.applyDefaultView();
           this.rigObj.position.set(tp.x, tp.y, tp.z);
           this.rigObj.rotation.set(0, THREE.MathUtils.degToRad(tp.rotY || 0), 0);
@@ -395,6 +453,8 @@ AFRAME.registerComponent('dual-mode-navigator', {
           THREE.MathUtils.degToRad(v.mineRot.z)
         );
         if (!inVr) {
+          setMobileGyro(false);
+          setMobileFullscreen(false);
           this.mineObj.updateMatrixWorld(true);
           computeMineCenter();
           syncOrbitCamera();
@@ -409,6 +469,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
         this.mineObj.rotation.set(0, 0, 0);
         this.rigObj.position.set(h.rigPos.x, h.rigPos.y, h.rigPos.z);
         this.rigObj.rotation.set(0, THREE.MathUtils.degToRad(h.rigRotY), 0);
+        if (!inVr) this.camObj.rotation.set(0, 0, 0);
       }
       this.updateHudText();
     };
@@ -474,7 +535,12 @@ AFRAME.registerComponent('dual-mode-navigator', {
     bindGrip(leftHand, 'left');
     bindGrip(rightHand, 'right');
 
-    const toggleMode = () => { this.mode = (this.mode === 'tabletop') ? 'human' : 'tabletop'; this.applyDefaultView(); };
+    const toggleMode = () => {
+      this.mode = (this.mode === 'tabletop') ? 'human' : 'tabletop';
+      setMobileGyro(this.mode === 'human');
+      setMobileFullscreen(this.mode === 'human');
+      this.applyDefaultView();
+    };
     rightHand.addEventListener('abuttondown', toggleMode);
     leftHand.addEventListener('xbuttondown', toggleMode);
     rightHand.addEventListener('bbuttondown', this.applyDefaultView);
@@ -511,6 +577,59 @@ AFRAME.registerComponent('dual-mode-navigator', {
     };
 
     const bind2dControls = () => {
+      const stickEl = document.getElementById('touch-stick');
+      const knobEl = document.getElementById('touch-knob');
+      if (stickEl && knobEl) {
+        let stickId = null;
+        const maxR = 36;
+        const updateStick = (clientX, clientY) => {
+          const rect = stickEl.getBoundingClientRect();
+          const dx = clientX - (rect.left + rect.width * 0.5);
+          const dy = clientY - (rect.top + rect.height * 0.5);
+          const dist = Math.hypot(dx, dy);
+          const clamped = Math.min(dist, maxR);
+          const ang = Math.atan2(dy, dx);
+          const nx = dist > 4 ? (Math.cos(ang) * clamped) / maxR : 0;
+          const ny = dist > 4 ? (Math.sin(ang) * clamped) / maxR : 0;
+          knobEl.style.transform = `translate(${nx * maxR}px, ${ny * maxR}px)`;
+          this.touchMove.x = nx;
+          this.touchMove.y = ny;
+        };
+        const resetStick = () => {
+          stickId = null;
+          knobEl.style.transform = 'translate(0px, 0px)';
+          this.touchMove.x = 0;
+          this.touchMove.y = 0;
+        };
+        stickEl.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          stickId = e.pointerId;
+          stickEl.setPointerCapture(e.pointerId);
+          updateStick(e.clientX, e.clientY);
+        });
+        stickEl.addEventListener('pointermove', (e) => {
+          if (e.pointerId === stickId) updateStick(e.clientX, e.clientY);
+        });
+        stickEl.addEventListener('pointerup', (e) => { if (e.pointerId === stickId) resetStick(); });
+        stickEl.addEventListener('pointercancel', resetStick);
+      }
+
+      const bindLiftBtn = (id, dir) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.touchLift = dir;
+        });
+        const stop = () => { if (this.touchLift === dir) this.touchLift = 0; };
+        el.addEventListener('pointerup', stop);
+        el.addEventListener('pointercancel', stop);
+        el.addEventListener('pointerleave', stop);
+      };
+      bindLiftBtn('btn-fly-up', 1);
+      bindLiftBtn('btn-fly-down', -1);
       const canvas = scene.canvas || (scene.renderer && scene.renderer.domElement);
       if (!canvas) return;
       const uiRay = new THREE.Raycaster();
@@ -584,7 +703,9 @@ AFRAME.registerComponent('dual-mode-navigator', {
           }
         } else {
           this.rigObj.rotation.y -= dx * 0.004;
-          this.rigObj.rotation.x = THREE.MathUtils.clamp(this.rigObj.rotation.x - dy * 0.004, -1.3, 1.3);
+          if (!isTouchDevice()) {
+            this.rigObj.rotation.x = THREE.MathUtils.clamp(this.rigObj.rotation.x - dy * 0.004, -1.3, 1.3);
+          }
         }
       });
       canvas.addEventListener('wheel', (e) => {
@@ -616,9 +737,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
             this.orbit.radius = THREE.MathUtils.clamp(this.orbit.radius * (pinchDist / d), 0.18, 6.0);
           }
           panOrbitTarget(mx - pinchMidX, my - pinchMidY);
-        } else if (pinchDist > 0) {
-          const fwd = new THREE.Vector3(0, 0, (pinchDist - d) * 0.08).applyQuaternion(this.rigObj.quaternion);
-          this.rigObj.position.add(fwd);
         }
         pinchDist = d; pinchMidX = mx; pinchMidY = my;
       }, { passive: true });
@@ -694,8 +812,12 @@ AFRAME.registerComponent('dual-mode-navigator', {
       const liftSpeed = c.humanLiftSpeed * sprintMult;
       const keyX = (this.keys.d || this.keys.arrowright ? 1 : 0) - (this.keys.a || this.keys.arrowleft ? 1 : 0);
       const keyY = (this.keys.s || this.keys.arrowdown ? 1 : 0) - (this.keys.w || this.keys.arrowup ? 1 : 0);
-      const moveX = Math.abs(this.leftStick.x) > c.stickDeadzone ? this.leftStick.x : keyX;
-      const moveY = Math.abs(this.leftStick.y) > c.stickDeadzone ? this.leftStick.y : keyY;
+      const moveX = Math.abs(this.leftStick.x) > c.stickDeadzone
+        ? this.leftStick.x
+        : (this.touchMove.x !== 0 ? this.touchMove.x : keyX);
+      const moveY = Math.abs(this.leftStick.y) > c.stickDeadzone
+        ? this.leftStick.y
+        : (this.touchMove.y !== 0 ? this.touchMove.y : keyY);
 
       if (moveX !== 0 || moveY !== 0) {
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camObj.getWorldQuaternion(new THREE.Quaternion()));
@@ -722,7 +844,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
           this.rigObj.position.z += dz;
         }
       }
-      const keyLift = (this.keys.e || this.keys[' '] ? 1 : 0) - (this.keys.q || this.keys.c ? 1 : 0);
+      const keyLift = (this.keys.e || this.keys[' '] ? 1 : 0) - (this.keys.q || this.keys.c ? 1 : 0) || this.touchLift;
       if (!this.corridorWalk && (Math.abs(this.rightStick.y) > c.humanRightStickDeadzone || keyLift !== 0)) {
         const liftVal = Math.abs(this.rightStick.y) > c.humanRightStickDeadzone ? -this.rightStick.y : keyLift;
         this.rigObj.position.y += liftVal * liftSpeed * dt;
