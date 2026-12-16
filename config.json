@@ -23,8 +23,8 @@
       "maxScale": 0.015
     },
     "human": {
-      "rigPos": { "x": -349.25, "y": 26.6, "z": -291.35 },
-      "rigRotY": 180,
+      "rigPos": { "x": -344.5, "y": 26.6, "z": -296.0 },
+      "rigRotY": 135,
       "corridorWalk": false,
       "corridorEyeHeight": 1.25
     }
@@ -34,7 +34,7 @@
     "tabletopSpinDegPerSec": 65,
     "tabletopZoomRate": 0.9,
     "humanWalkSpeed": 4.5,
-    "humanLiftSpeed": 3.5,
+    "humanLiftSpeed": 14.0,
     "humanTurnDegPerSec": 55,
     "sprintMultiplier": 4.0,
     "stickDeadzone": 0.12,
