@@ -102,7 +102,7 @@ function saveBookmarks(list) {
 }
 
 function buildLayerGroups(rootObj, layersCfg, savedPrefs) {
-  const alwaysRe = layersCfg.alwaysVisiblePattern ? new RegExp(layersCfg.alwaysVisiblePattern, 'i') : null;
+  const shaftRe = /shaft|pit|borehole|no1|no2|downcast|upcast|column|tube|winding/i;
   const defs = [
     { key: 'surface', fallback: 'Surface', hasOpacity: true, pat: 'surface|terrain|ground|dem|dtm|dsm|lidar|sat|hillshade|slope|building|roof|wall' },
     { key: 'mine', fallback: 'Mine Workings', hasOpacity: true, pat: 'mine|seam|jewel|upper|ell|rough|humph|splint|stoop|room|working|gallery|colliery|underground' },
@@ -128,11 +128,20 @@ function buildLayerGroups(rootObj, layersCfg, savedPrefs) {
   });
 
   const seenMats = groups.map(() => new Set());
+  const box = new THREE.Box3();
+  const size = new THREE.Vector3();
+
   rootObj.traverse((node) => {
     if (!node.isMesh) return;
-    const tag = `${node.name || ''} ${(node.parent && node.parent.name) || ''}`;
-    if (alwaysRe && alwaysRe.test(tag)) return;
-    const idx = groups[0].regex.test(tag) ? 0 : (groups[2].regex.test(tag) ? 2 : 1);
+    const tag = `${node.name || ''} ${(node.parent && node.parent.name) || ''} ${(node.material && node.material.name) || ''}`;
+    box.setFromObject(node);
+    box.getSize(size);
+    const isVerticalShaft = !box.isEmpty() && size.y > 15 && size.y > Math.max(size.x, size.z) * 3.5;
+
+    const idx = (shaftRe.test(tag) || isVerticalShaft || groups[2].regex.test(tag))
+      ? 2
+      : (groups[0].regex.test(tag) ? 0 : 1);
+
     groups[idx].meshes.push(node);
     const mats = Array.isArray(node.material) ? node.material : [node.material];
     mats.forEach((m, mi) => {
@@ -159,6 +168,7 @@ function buildLayerGroups(rootObj, layersCfg, savedPrefs) {
 
   return groups.filter((g) => g.meshes.length > 0);
 }
+
 
 AFRAME.registerComponent('dual-mode-navigator', {
   init: async function () {
