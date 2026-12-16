@@ -1,21 +1,29 @@
 {
+  "_comment": "Configuration for the Aikenhead Colliery VR & Desktop 3D Viewer. Note: JSON does not support // comments, so '_comment' fields are used for documentation.",
   "model": {
+    "_comment": "GLB file path and cache-busting version string",
     "url": "aikenhead_mine_quest.glb",
     "version": "2026-12-16-2"
   },
   "graphics": {
+    "_comment": "WebXR rendering quality (framebufferScaleFactor > 1.0 supersamples; foveationLevel 0-3 saves GPU on edges)",
     "antialias": true,
     "framebufferScaleFactor": 1.3,
     "foveationLevel": 1,
     "maxAnisotropy": 8
   },
   "views": {
+    "_comment": "defaultMode: 'tabletop' or 'human'. humanLabel/tabletopLabel set the 2D toolbar toggle button text.",
     "defaultMode": "tabletop",
+    "humanLabel": "Switch to First Person View",
+    "tabletopLabel": "Switch to Model View",
     "desktop": {
+      "_comment": "Initial camera position and model scale on non-VR desktop screens",
       "camPos": { "x": 0, "y": 1.85, "z": 0.15 },
       "mineScale": 0.0016
     },
     "tabletop": {
+      "_comment": "Initial position (meters), rotation (degrees), and scale bounds for miniature tabletop mode",
       "minePos": { "x": 0, "y": 0.9, "z": -1.2 },
       "mineRot": { "x": 0, "y": 0, "z": 0 },
       "mineScale": 0.0008,
@@ -23,6 +31,7 @@
       "maxScale": 0.015
     },
     "human": {
+      "_comment": "1:1 scale spawn coordinates (meters) and heading (degrees) when switching to first-person explore mode",
       "rigPos": { "x": -344.5, "y": 26.6, "z": -296.0 },
       "rigRotY": 135,
       "corridorWalk": false,
@@ -30,6 +39,7 @@
     }
   },
   "controls": {
+    "_comment": "Movement speeds, thumbstick deadzones, VR laser pitch angle (degrees), and keyboard menu toggle key",
     "tabletopMoveSpeed": 0.85,
     "tabletopSpinDegPerSec": 65,
     "tabletopZoomRate": 0.9,
@@ -44,6 +54,7 @@
     "toggleKey": "l"
   },
   "popup": {
+    "_comment": "VR floating menu distance (meters), width (meters), theme hex colors, and default HUD visibility",
     "distance": 1.05,
     "panelWidth": 0.84,
     "rowHeight": 0.105,
@@ -55,6 +66,7 @@
     "showHud": false
   },
   "layers": {
+    "_comment": "Regex patterns matching GLB mesh/material names to group into UI layer toggles and opacity sliders",
     "alwaysVisiblePattern": "shaft|pithead|pit_shaft|borehole",
     "surface": {
       "label": "Surface",

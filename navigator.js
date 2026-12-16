@@ -8,6 +8,8 @@ const DEFAULT_CONFIG = {
   },
   views: {
     defaultMode: 'tabletop',
+    humanLabel: 'Human View',
+    tabletopLabel: 'Tabletop View',
     desktop: { camPos: { x: 0, y: 1.85, z: 0.15 }, mineScale: 0.0016 },
     tabletop: {
       minePos: { x: 0, y: 0.9, z: -1.2 },
@@ -62,6 +64,8 @@ async function loadViewerConfig() {
     graphics: { ...DEFAULT_CONFIG.graphics, ...(userCfg.graphics || {}) },
     views: {
       defaultMode: (userCfg.views && userCfg.views.defaultMode) || DEFAULT_CONFIG.views.defaultMode,
+      humanLabel: (userCfg.views && userCfg.views.humanLabel) || DEFAULT_CONFIG.views.humanLabel,
+      tabletopLabel: (userCfg.views && userCfg.views.tabletopLabel) || DEFAULT_CONFIG.views.tabletopLabel,
       desktop: { ...DEFAULT_CONFIG.views.desktop, ...((userCfg.views && userCfg.views.desktop) || {}) },
       tabletop: { ...DEFAULT_CONFIG.views.tabletop, ...((userCfg.views && userCfg.views.tabletop) || {}) },
       human: { ...DEFAULT_CONFIG.views.human, ...((userCfg.views && userCfg.views.human) || {}) }
@@ -641,7 +645,11 @@ AFRAME.registerComponent('dual-mode-navigator', {
       if (hint) hint.style.display = inVr ? 'none' : '';
       if (stickEl) stickEl.style.display = showTouchHuman ? 'block' : 'none';
       if (liftEl) liftEl.style.display = showTouchHuman ? 'flex' : 'none';
-      if (modeBtn) modeBtn.textContent = this.mode === 'tabletop' ? 'Human View' : 'Tabletop View';
+      if (modeBtn) {
+        modeBtn.textContent = this.mode === 'tabletop'
+          ? (cfg.views.humanLabel || 'Human View')
+          : (cfg.views.tabletopLabel || 'Tabletop View');
+      }
       if (hint) {
         hint.textContent = this.mode === 'tabletop'
           ? 'Drag: Orbit · Right-Drag / Shift: Pan · Scroll: Zoom · Double-Click: Reset'
