@@ -314,6 +314,43 @@ AFRAME.registerComponent('dual-mode-navigator', {
       });
       menuComp.populateFromObject3D(mesh);
     };
+    this.orbit = {
+      target: new THREE.Vector3(0, 0.9, -1.2),
+      theta: 0,
+      phi: THREE.MathUtils.degToRad(58),
+      radius: 1.65
+    };
+
+    const syncOrbitCamera = () => {
+      if (isHeadsetPresenting() || this.mode !== 'tabletop') return;
+      const { target, theta, phi, radius } = this.orbit;
+      const sinPhi = Math.sin(phi);
+      this.rigObj.position.set(
+        target.x + radius * sinPhi * Math.sin(theta),
+        target.y + radius * Math.cos(phi),
+        target.z + radius * sinPhi * Math.cos(theta)
+      );
+      this.rigObj.rotation.order = 'YXZ';
+      this.rigObj.rotation.set(phi - Math.PI * 0.5, theta, 0);
+    };
+
+    const computeMineCenter = () => {
+      const v = cfg.views.tabletop;
+      const d = cfg.views.desktop || {};
+      const scale = d.mineScale || v.mineScale;
+      const box = new THREE.Box3().setFromObject(this.mineObj);
+      if (!box.isEmpty()) {
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        this.orbit.target.copy(center);
+      } else {
+        this.orbit.target.set(v.minePos.x, v.minePos.y, v.minePos.z);
+      }
+      this.orbit.theta = 0;
+      this.orbit.phi = THREE.MathUtils.degToRad(58);
+      this.orbit.radius = 1.65 * (0.0016 / (scale || 0.0016));
+    };
+
     let popupOpen = false;
     const togglePopup = () => {
       popupOpen = !popupOpen;
@@ -357,11 +394,10 @@ AFRAME.registerComponent('dual-mode-navigator', {
           THREE.MathUtils.degToRad(v.mineRot.y),
           THREE.MathUtils.degToRad(v.mineRot.z)
         );
-        if (!inVr && d.camPos) {
-          this.rigObj.position.set(d.camPos.x, d.camPos.y, d.camPos.z);
-          const dy = v.minePos.y - d.camPos.y;
-          const dz = Math.abs(v.minePos.z - d.camPos.z) || 1;
-          this.rigObj.rotation.set(Math.atan2(dy, dz), 0, 0);
+        if (!inVr) {
+          this.mineObj.updateMatrixWorld(true);
+          computeMineCenter();
+          syncOrbitCamera();
         } else {
           this.rigObj.position.set(0, 0, 0);
           this.rigObj.rotation.set(0, 0, 0);
@@ -465,7 +501,15 @@ AFRAME.registerComponent('dual-mode-navigator', {
     if (btnMode) btnMode.addEventListener('click', toggleMode);
     if (btnReset) btnReset.addEventListener('click', this.applyDefaultView);
 
-    // Best-practice 2D Desktop & Mobile Orbit / Pan / Zoom + Popup Click/Drag
+    const panOrbitTarget = (dx, dy) => {
+      const panScale = this.orbit.radius * 0.0014;
+      const right = new THREE.Vector3(Math.cos(this.orbit.theta), 0, -Math.sin(this.orbit.theta));
+      const up = new THREE.Vector3(0, 1, 0);
+      this.orbit.target.addScaledVector(right, -dx * panScale);
+      this.orbit.target.addScaledVector(up, dy * panScale);
+      syncOrbitCamera();
+    };
+
     const bind2dControls = () => {
       const canvas = scene.canvas || (scene.renderer && scene.renderer.domElement);
       if (!canvas) return;
@@ -532,11 +576,11 @@ AFRAME.registerComponent('dual-mode-navigator', {
         }
         if (this.mode === 'tabletop') {
           if (ptrBtn === 2 || e.shiftKey) {
-            this.mineObj.position.x += dx * 0.0018;
-            this.mineObj.position.y -= dy * 0.0018;
+            panOrbitTarget(dx, dy);
           } else {
-            this.mineObj.rotation.y += dx * 0.007;
-            this.mineObj.rotation.x = THREE.MathUtils.clamp(this.mineObj.rotation.x + dy * 0.006, -1.2, 1.2);
+            this.orbit.theta -= dx * 0.0065;
+            this.orbit.phi = THREE.MathUtils.clamp(this.orbit.phi - dy * 0.006, 0.12, Math.PI - 0.15);
+            syncOrbitCamera();
           }
         } else {
           this.rigObj.rotation.y -= dx * 0.004;
@@ -546,10 +590,9 @@ AFRAME.registerComponent('dual-mode-navigator', {
       canvas.addEventListener('wheel', (e) => {
         if (isHeadsetPresenting()) return;
         e.preventDefault();
-        const t = cfg.views.tabletop;
         if (this.mode === 'tabletop') {
-          const next = THREE.MathUtils.clamp(this.mineObj.scale.x * (e.deltaY > 0 ? 0.9 : 1.11), t.minScale, t.maxScale);
-          this.mineObj.scale.set(next, next, next);
+          this.orbit.radius = THREE.MathUtils.clamp(this.orbit.radius * (e.deltaY > 0 ? 1.1 : 0.9), 0.18, 6.0);
+          syncOrbitCamera();
         } else {
           const fwd = new THREE.Vector3(0, 0, e.deltaY > 0 ? 2.5 : -2.5).applyQuaternion(this.rigObj.quaternion);
           this.rigObj.position.add(fwd);
@@ -569,13 +612,10 @@ AFRAME.registerComponent('dual-mode-navigator', {
         const mx = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
         const my = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
         if (this.mode === 'tabletop') {
-          if (pinchDist > 0) {
-            const t = cfg.views.tabletop;
-            const next = THREE.MathUtils.clamp(this.mineObj.scale.x * (d / pinchDist), t.minScale, t.maxScale);
-            this.mineObj.scale.set(next, next, next);
+          if (pinchDist > 0 && d > 0) {
+            this.orbit.radius = THREE.MathUtils.clamp(this.orbit.radius * (pinchDist / d), 0.18, 6.0);
           }
-          this.mineObj.position.x += (mx - pinchMidX) * 0.0018;
-          this.mineObj.position.y -= (my - pinchMidY) * 0.0018;
+          panOrbitTarget(mx - pinchMidX, my - pinchMidY);
         } else if (pinchDist > 0) {
           const fwd = new THREE.Vector3(0, 0, (pinchDist - d) * 0.08).applyQuaternion(this.rigObj.quaternion);
           this.rigObj.position.add(fwd);
