@@ -146,6 +146,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
     this.triggers = { left: false, right: false };
     this.leftStick = { x: 0, y: 0 };
     this.rightStick = { x: 0, y: 0 };
+    this.keys = {};
     this.prevPos = new THREE.Vector3();
     this.prevQuat = new THREE.Quaternion();
     this.prevDist = 0;
@@ -171,7 +172,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
     const camEl = document.createElement('a-entity');
     camEl.id = 'camera';
     camEl.setAttribute('camera', '');
-    camEl.setAttribute('look-controls', 'enabled: false');
+    camEl.setAttribute('look-controls', 'enabled: false; magicWindowTrackingEnabled: false');
     camEl.setAttribute('position', '0 0 0');
     rigEl.appendChild(camEl);
 
@@ -232,6 +233,21 @@ AFRAME.registerComponent('dual-mode-navigator', {
     this.rightObj = rightHand.object3D;
     this.hudEl = hud;
 
+    const sync2dUi = () => {
+      const bar = document.getElementById('ui-bar');
+      const hint = document.getElementById('ui-hint');
+      const modeBtn = document.getElementById('btn-mode');
+      const inVr = isHeadsetPresenting();
+      if (bar) bar.style.display = inVr ? 'none' : 'flex';
+      if (hint) hint.style.display = inVr ? 'none' : '';
+      if (modeBtn) modeBtn.textContent = this.mode === 'tabletop' ? 'Human View' : 'Tabletop View';
+      if (hint) {
+        hint.textContent = this.mode === 'tabletop'
+          ? 'Drag: Orbit · Right-Drag / Shift: Pan · Scroll: Zoom · Double-Click: Reset'
+          : 'Drag: Look · WASD / Arrows: Move (Shift: Sprint) · Scroll: Step · Double-Click: Reset';
+      }
+    };
+
     this.updateHudText = () => {
       if (this.mode === 'tabletop') {
         this.hudEl.setAttribute('value', 'TABLETOP: L-Stick Spin/Depth (+Trigger Zoom) | R-Stick Pan | Grip Grab | Stick Click Menu | A/X Human | B/Y Reset');
@@ -241,6 +257,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
         this.hudEl.setAttribute('value', 'HUMAN FLY: L-Stick Move | R-Stick Lift/Turn | Trigger Sprint | Stick Click Menu | A/X Tabletop | B/Y Reset');
       }
       keepHudOnTop();
+      sync2dUi();
     };
 
     const applyTextureFiltering = () => {
@@ -305,8 +322,9 @@ AFRAME.registerComponent('dual-mode-navigator', {
         popupEl.components['vr-layer-menu'].activeDrag = null;
       }
       if (rayEl) {
-        rayEl.setAttribute('raycaster', 'enabled', popupOpen);
-        rayEl.setAttribute('raycaster', 'showLine', popupOpen);
+        const useRay = popupOpen && isHeadsetPresenting();
+        rayEl.setAttribute('raycaster', 'enabled', useRay);
+        rayEl.setAttribute('raycaster', 'showLine', useRay);
       }
       if (popupOpen) {
         initLayerMenu();
@@ -315,7 +333,8 @@ AFRAME.registerComponent('dual-mode-navigator', {
         const camQuat = new THREE.Quaternion();
         camEl.object3D.getWorldPosition(camPos);
         camEl.object3D.getWorldQuaternion(camQuat);
-        const forward = new THREE.Vector3(0, 0, -cfg.popup.distance).applyQuaternion(camQuat);
+        const dist = isHeadsetPresenting() ? cfg.popup.distance : 0.95;
+        const forward = new THREE.Vector3(0, 0, -dist).applyQuaternion(camQuat);
         popupEl.object3D.position.copy(camPos).add(forward);
         popupEl.object3D.lookAt(camPos);
         popupEl.object3D.updateMatrixWorld(true);
@@ -325,6 +344,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
 
     this.applyDefaultView = () => {
       const inVr = isHeadsetPresenting();
+      this.rigObj.rotation.order = 'YXZ';
       if (this.mode === 'tabletop') {
         const v = cfg.views.tabletop;
         const d = cfg.views.desktop || {};
@@ -370,7 +390,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
 
     scene.addEventListener('enter-vr', () => {
       if (isHeadsetPresenting()) {
-        camEl.setAttribute('look-controls', 'enabled: true');
+        camEl.setAttribute('look-controls', 'enabled: true; magicWindowTrackingEnabled: false');
         if (scene.renderer && scene.renderer.xr && typeof scene.renderer.xr.setFoveation === 'function') {
           scene.renderer.xr.setFoveation(g.foveationLevel);
         }
@@ -383,7 +403,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
       });
     });
     scene.addEventListener('exit-vr', () => {
-      camEl.setAttribute('look-controls', 'enabled: false');
+      camEl.setAttribute('look-controls', 'enabled: false; magicWindowTrackingEnabled: false');
       if (popupOpen) togglePopup();
       requestAnimationFrame(() => this.applyDefaultView());
     });
@@ -426,26 +446,90 @@ AFRAME.registerComponent('dual-mode-navigator', {
 
     leftHand.addEventListener('thumbstickdown', togglePopup);
     rightHand.addEventListener('thumbstickdown', togglePopup);
+
     const keyTarget = (c.toggleKey || 'l').toLowerCase();
     window.addEventListener('keydown', (evt) => {
-      if (evt.key && evt.key.toLowerCase() === keyTarget) togglePopup();
+      if (!evt.key) return;
+      const k = evt.key.toLowerCase();
+      this.keys[k] = true;
+      if (k === keyTarget) togglePopup();
+    });
+    window.addEventListener('keyup', (evt) => {
+      if (evt.key) this.keys[evt.key.toLowerCase()] = false;
     });
 
+    const btnLayers = document.getElementById('btn-layers');
+    const btnMode = document.getElementById('btn-mode');
+    const btnReset = document.getElementById('btn-reset');
+    if (btnLayers) btnLayers.addEventListener('click', togglePopup);
+    if (btnMode) btnMode.addEventListener('click', toggleMode);
+    if (btnReset) btnReset.addEventListener('click', this.applyDefaultView);
+
+    // Best-practice 2D Desktop & Mobile Orbit / Pan / Zoom + Popup Click/Drag
     const bind2dControls = () => {
       const canvas = scene.canvas || (scene.renderer && scene.renderer.domElement);
       if (!canvas) return;
-      let ptrDown = false, ptrBtn = 0, lastX = 0, lastY = 0, pinchDist = 0;
+      const uiRay = new THREE.Raycaster();
+      const ndc = new THREE.Vector2();
+      let ptrDown = false, ptrBtn = 0, downX = 0, downY = 0, lastX = 0, lastY = 0, moved = false;
+      let pinchDist = 0, pinchMidX = 0, pinchMidY = 0;
       canvas.style.touchAction = 'none';
+
+      const setNdc = (clientX, clientY) => {
+        const rect = canvas.getBoundingClientRect();
+        ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      };
+
+      const raycastPopup = (clientX, clientY, type) => {
+        if (!popupOpen || !scene.camera) return false;
+        setNdc(clientX, clientY);
+        uiRay.setFromCamera(ndc, scene.camera);
+        const hits = uiRay.intersectObjects(popupEl.object3D.children, true);
+        const uiHit = hits.find((h) => {
+          let o = h.object;
+          while (o) {
+            if (o.el && o.el.classList && o.el.classList.contains('vr-ui')) return true;
+            o = o.parent;
+          }
+          return false;
+        });
+        if (!uiHit) return false;
+        let target = uiHit.object;
+        while (target && (!target.el || !target.el.classList || !target.el.classList.contains('vr-ui'))) {
+          target = target.parent;
+        }
+        if (target && target.el) {
+          target.el.emit(type, { intersection: uiHit }, false);
+          return true;
+        }
+        return false;
+      };
+
       canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+      canvas.addEventListener('dblclick', () => { if (!isHeadsetPresenting()) this.applyDefaultView(); });
       canvas.addEventListener('pointerdown', (e) => {
         if (isHeadsetPresenting()) return;
-        ptrDown = true; ptrBtn = e.button; lastX = e.clientX; lastY = e.clientY;
+        ptrDown = true; ptrBtn = e.button; moved = false;
+        downX = lastX = e.clientX; downY = lastY = e.clientY;
+        if (popupOpen) raycastPopup(e.clientX, e.clientY, 'mousedown');
       });
-      window.addEventListener('pointerup', () => { ptrDown = false; });
+      window.addEventListener('pointerup', (e) => {
+        if (ptrDown && !isHeadsetPresenting() && popupOpen) {
+          raycastPopup(e.clientX, e.clientY, 'mouseup');
+          if (!moved) raycastPopup(e.clientX, e.clientY, 'click');
+        }
+        ptrDown = false;
+      });
       window.addEventListener('pointermove', (e) => {
         if (!ptrDown || isHeadsetPresenting()) return;
         const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) moved = true;
         lastX = e.clientX; lastY = e.clientY;
+        if (popupOpen && popupEl.components['vr-layer-menu'] && popupEl.components['vr-layer-menu'].activeDrag) {
+          raycastPopup(e.clientX, e.clientY, 'mousemove');
+          return;
+        }
         if (this.mode === 'tabletop') {
           if (ptrBtn === 2 || e.shiftKey) {
             this.mineObj.position.x += dx * 0.0018;
@@ -473,24 +557,35 @@ AFRAME.registerComponent('dual-mode-navigator', {
       }, { passive: false });
       canvas.addEventListener('touchstart', (e) => {
         if (e.touches.length === 2) {
+          ptrDown = false;
           pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          pinchMidX = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+          pinchMidY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
         }
       }, { passive: true });
       canvas.addEventListener('touchmove', (e) => {
         if (isHeadsetPresenting() || e.touches.length !== 2) return;
         const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-        if (pinchDist > 0 && this.mode === 'tabletop') {
-          const t = cfg.views.tabletop;
-          const next = THREE.MathUtils.clamp(this.mineObj.scale.x * (d / pinchDist), t.minScale, t.maxScale);
-          this.mineObj.scale.set(next, next, next);
+        const mx = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+        const my = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+        if (this.mode === 'tabletop') {
+          if (pinchDist > 0) {
+            const t = cfg.views.tabletop;
+            const next = THREE.MathUtils.clamp(this.mineObj.scale.x * (d / pinchDist), t.minScale, t.maxScale);
+            this.mineObj.scale.set(next, next, next);
+          }
+          this.mineObj.position.x += (mx - pinchMidX) * 0.0018;
+          this.mineObj.position.y -= (my - pinchMidY) * 0.0018;
+        } else if (pinchDist > 0) {
+          const fwd = new THREE.Vector3(0, 0, (pinchDist - d) * 0.08).applyQuaternion(this.rigObj.quaternion);
+          this.rigObj.position.add(fwd);
         }
-        pinchDist = d;
+        pinchDist = d; pinchMidX = mx; pinchMidY = my;
       }, { passive: true });
     };
     if (scene.hasLoaded) bind2dControls();
     else scene.addEventListener('loaded', bind2dControls, { once: true });
   },
-
   sampleRoadFloor: function (x, z, refFloorY) {
     if (!this.roadMeshes || this.roadMeshes.length === 0) return null;
     this.probeOrigin.set(x, refFloorY + 0.8, z);
@@ -499,6 +594,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
     const hits = this.downRay.intersectObjects(this.roadMeshes, false);
     return hits.length > 0 ? hits[0].point.y : null;
   },
+
   tick: function (time, timeDelta) {
     if (!this.mineObj || !this.cfg) return;
     const c = this.cfg.controls;
@@ -553,16 +649,21 @@ AFRAME.registerComponent('dual-mode-navigator', {
         this.prevQuat.copy(currQuat);
       }
     } else {
-      const sprintMult = (this.triggers.left || this.triggers.right) ? c.sprintMultiplier : 1.0;
+      const sprintMult = (this.triggers.left || this.triggers.right || this.keys.shift) ? c.sprintMultiplier : 1.0;
       const walkSpeed = c.humanWalkSpeed * sprintMult;
       const liftSpeed = c.humanLiftSpeed * sprintMult;
-      if (Math.abs(this.leftStick.x) > c.stickDeadzone || Math.abs(this.leftStick.y) > c.stickDeadzone) {
+      const keyX = (this.keys.d || this.keys.arrowright ? 1 : 0) - (this.keys.a || this.keys.arrowleft ? 1 : 0);
+      const keyY = (this.keys.s || this.keys.arrowdown ? 1 : 0) - (this.keys.w || this.keys.arrowup ? 1 : 0);
+      const moveX = Math.abs(this.leftStick.x) > c.stickDeadzone ? this.leftStick.x : keyX;
+      const moveY = Math.abs(this.leftStick.y) > c.stickDeadzone ? this.leftStick.y : keyY;
+
+      if (moveX !== 0 || moveY !== 0) {
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camObj.getWorldQuaternion(new THREE.Quaternion()));
         forward.y = 0;
         forward.normalize();
         const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-        const dx = (forward.x * -this.leftStick.y + right.x * this.leftStick.x) * walkSpeed * dt;
-        const dz = (forward.z * -this.leftStick.y + right.z * this.leftStick.x) * walkSpeed * dt;
+        const dx = (forward.x * -moveY + right.x * moveX) * walkSpeed * dt;
+        const dz = (forward.z * -moveY + right.z * moveX) * walkSpeed * dt;
 
         if (this.corridorWalk && this.roadMeshes.length > 0) {
           const eyeH = this.cfg.views.human.corridorEyeHeight || 1.25;
@@ -581,8 +682,10 @@ AFRAME.registerComponent('dual-mode-navigator', {
           this.rigObj.position.z += dz;
         }
       }
-      if (!this.corridorWalk && Math.abs(this.rightStick.y) > c.humanRightStickDeadzone) {
-        this.rigObj.position.y += -this.rightStick.y * liftSpeed * dt;
+      const keyLift = (this.keys.e || this.keys[' '] ? 1 : 0) - (this.keys.q || this.keys.c ? 1 : 0);
+      if (!this.corridorWalk && (Math.abs(this.rightStick.y) > c.humanRightStickDeadzone || keyLift !== 0)) {
+        const liftVal = Math.abs(this.rightStick.y) > c.humanRightStickDeadzone ? -this.rightStick.y : keyLift;
+        this.rigObj.position.y += liftVal * liftSpeed * dt;
       }
       if (Math.abs(this.rightStick.x) > c.humanRightStickDeadzone) {
         this.rigObj.rotation.y -= THREE.MathUtils.degToRad(this.rightStick.x * c.humanTurnDegPerSec * dt);
