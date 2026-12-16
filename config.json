@@ -1,7 +1,7 @@
 {
   "model": {
     "url": "aikenhead_mine_quest.glb",
-    "version": "2026-12-16-1"
+    "version": "2026-12-16-2"
   },
   "graphics": {
     "antialias": true,
@@ -11,6 +11,10 @@
   },
   "views": {
     "defaultMode": "tabletop",
+    "desktop": {
+      "camPos": { "x": 0, "y": 1.85, "z": 0.15 },
+      "mineScale": 0.0016
+    },
     "tabletop": {
       "minePos": { "x": 0, "y": 0.9, "z": -1.2 },
       "mineRot": { "x": 0, "y": 0, "z": 0 },

@@ -8,6 +8,10 @@ const DEFAULT_CONFIG = {
   },
   views: {
     defaultMode: 'tabletop',
+    desktop: {
+      camPos: { x: 0, y: 1.85, z: 0.15 },
+      mineScale: 0.0016
+    },
     tabletop: {
       minePos: { x: 0, y: 0.9, z: -1.2 },
       mineRot: { x: 0, y: 0, z: 0 },
@@ -67,6 +71,7 @@ async function loadViewerConfig() {
     graphics: { ...DEFAULT_CONFIG.graphics, ...(userCfg.graphics || {}) },
     views: {
       defaultMode: (userCfg.views && userCfg.views.defaultMode) || DEFAULT_CONFIG.views.defaultMode,
+      desktop: { ...DEFAULT_CONFIG.views.desktop, ...((userCfg.views && userCfg.views.desktop) || {}) },
       tabletop: { ...DEFAULT_CONFIG.views.tabletop, ...((userCfg.views && userCfg.views.tabletop) || {}) },
       human: { ...DEFAULT_CONFIG.views.human, ...((userCfg.views && userCfg.views.human) || {}) }
     },
@@ -109,6 +114,9 @@ AFRAME.registerComponent('dual-mode-navigator', {
     const c = cfg.controls;
     const g = cfg.graphics;
     const scene = this.el;
+
+    const isHeadsetPresenting = () =>
+      Boolean(scene.renderer && scene.renderer.xr && scene.renderer.xr.isPresenting);
 
     const applyXrGraphics = () => {
       scene.setAttribute('webxr', `optionalFeatures: local-floor, bounded-floor, hand-tracking; foveationLevel: ${g.foveationLevel}`);
@@ -163,7 +171,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
     const camEl = document.createElement('a-entity');
     camEl.id = 'camera';
     camEl.setAttribute('camera', '');
-    camEl.setAttribute('look-controls', '');
+    camEl.setAttribute('look-controls', 'enabled: false');
     camEl.setAttribute('position', '0 0 0');
     rigEl.appendChild(camEl);
 
@@ -316,9 +324,12 @@ AFRAME.registerComponent('dual-mode-navigator', {
     };
 
     this.applyDefaultView = () => {
+      const inVr = isHeadsetPresenting();
       if (this.mode === 'tabletop') {
         const v = cfg.views.tabletop;
-        this.mineObj.scale.set(v.mineScale, v.mineScale, v.mineScale);
+        const d = cfg.views.desktop || {};
+        const scale = (!inVr && d.mineScale) ? d.mineScale : v.mineScale;
+        this.mineObj.scale.set(scale, scale, scale);
         this.mineObj.position.set(v.minePos.x, v.minePos.y, v.minePos.z);
         this.mineObj.rotation.order = 'YXZ';
         this.mineObj.rotation.set(
@@ -326,8 +337,15 @@ AFRAME.registerComponent('dual-mode-navigator', {
           THREE.MathUtils.degToRad(v.mineRot.y),
           THREE.MathUtils.degToRad(v.mineRot.z)
         );
-        this.rigObj.position.set(0, 0, 0);
-        this.rigObj.rotation.set(0, 0, 0);
+        if (!inVr && d.camPos) {
+          this.rigObj.position.set(d.camPos.x, d.camPos.y, d.camPos.z);
+          const dy = v.minePos.y - d.camPos.y;
+          const dz = Math.abs(v.minePos.z - d.camPos.z) || 1;
+          this.rigObj.rotation.set(Math.atan2(dy, dz), 0, 0);
+        } else {
+          this.rigObj.position.set(0, 0, 0);
+          this.rigObj.rotation.set(0, 0, 0);
+        }
       } else {
         const h = cfg.views.human;
         this.mineObj.scale.set(1, 1, 1);
@@ -351,8 +369,11 @@ AFRAME.registerComponent('dual-mode-navigator', {
     }
 
     scene.addEventListener('enter-vr', () => {
-      if (scene.renderer && scene.renderer.xr && typeof scene.renderer.xr.setFoveation === 'function') {
-        scene.renderer.xr.setFoveation(g.foveationLevel);
+      if (isHeadsetPresenting()) {
+        camEl.setAttribute('look-controls', 'enabled: true');
+        if (scene.renderer && scene.renderer.xr && typeof scene.renderer.xr.setFoveation === 'function') {
+          scene.renderer.xr.setFoveation(g.foveationLevel);
+        }
       }
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
@@ -362,10 +383,10 @@ AFRAME.registerComponent('dual-mode-navigator', {
       });
     });
     scene.addEventListener('exit-vr', () => {
+      camEl.setAttribute('look-controls', 'enabled: false');
       if (popupOpen) togglePopup();
       requestAnimationFrame(() => this.applyDefaultView());
     });
-
     leftHand.addEventListener('thumbstickmoved', (e) => { this.leftStick.x = e.detail.x; this.leftStick.y = e.detail.y; });
     rightHand.addEventListener('thumbstickmoved', (e) => { this.rightStick.x = e.detail.x; this.rightStick.y = e.detail.y; });
     leftHand.addEventListener('triggerdown', () => { this.triggers.left = true; });
@@ -409,6 +430,65 @@ AFRAME.registerComponent('dual-mode-navigator', {
     window.addEventListener('keydown', (evt) => {
       if (evt.key && evt.key.toLowerCase() === keyTarget) togglePopup();
     });
+
+    const bind2dControls = () => {
+      const canvas = scene.canvas || (scene.renderer && scene.renderer.domElement);
+      if (!canvas) return;
+      let ptrDown = false, ptrBtn = 0, lastX = 0, lastY = 0, pinchDist = 0;
+      canvas.style.touchAction = 'none';
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+      canvas.addEventListener('pointerdown', (e) => {
+        if (isHeadsetPresenting()) return;
+        ptrDown = true; ptrBtn = e.button; lastX = e.clientX; lastY = e.clientY;
+      });
+      window.addEventListener('pointerup', () => { ptrDown = false; });
+      window.addEventListener('pointermove', (e) => {
+        if (!ptrDown || isHeadsetPresenting()) return;
+        const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        lastX = e.clientX; lastY = e.clientY;
+        if (this.mode === 'tabletop') {
+          if (ptrBtn === 2 || e.shiftKey) {
+            this.mineObj.position.x += dx * 0.0018;
+            this.mineObj.position.y -= dy * 0.0018;
+          } else {
+            this.mineObj.rotation.y += dx * 0.007;
+            this.mineObj.rotation.x = THREE.MathUtils.clamp(this.mineObj.rotation.x + dy * 0.006, -1.2, 1.2);
+          }
+        } else {
+          this.rigObj.rotation.y -= dx * 0.004;
+          this.rigObj.rotation.x = THREE.MathUtils.clamp(this.rigObj.rotation.x - dy * 0.004, -1.3, 1.3);
+        }
+      });
+      canvas.addEventListener('wheel', (e) => {
+        if (isHeadsetPresenting()) return;
+        e.preventDefault();
+        const t = cfg.views.tabletop;
+        if (this.mode === 'tabletop') {
+          const next = THREE.MathUtils.clamp(this.mineObj.scale.x * (e.deltaY > 0 ? 0.9 : 1.11), t.minScale, t.maxScale);
+          this.mineObj.scale.set(next, next, next);
+        } else {
+          const fwd = new THREE.Vector3(0, 0, e.deltaY > 0 ? 2.5 : -2.5).applyQuaternion(this.rigObj.quaternion);
+          this.rigObj.position.add(fwd);
+        }
+      }, { passive: false });
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchmove', (e) => {
+        if (isHeadsetPresenting() || e.touches.length !== 2) return;
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        if (pinchDist > 0 && this.mode === 'tabletop') {
+          const t = cfg.views.tabletop;
+          const next = THREE.MathUtils.clamp(this.mineObj.scale.x * (d / pinchDist), t.minScale, t.maxScale);
+          this.mineObj.scale.set(next, next, next);
+        }
+        pinchDist = d;
+      }, { passive: true });
+    };
+    if (scene.hasLoaded) bind2dControls();
+    else scene.addEventListener('loaded', bind2dControls, { once: true });
   },
 
   sampleRoadFloor: function (x, z, refFloorY) {
@@ -419,7 +499,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
     const hits = this.downRay.intersectObjects(this.roadMeshes, false);
     return hits.length > 0 ? hits[0].point.y : null;
   },
-
   tick: function (time, timeDelta) {
     if (!this.mineObj || !this.cfg) return;
     const c = this.cfg.controls;
