@@ -76,9 +76,9 @@
       "pattern": "surface|terrain|ground|dem|dtm|dsm|lidar|sat|hillshade|slope|building|roof|wall"
     },
     "mine": {
-      "label": "Mine Workings",
+      "label": "Worked Areas",
       "hasOpacity": true,
-      "defaultVisible": true,
+      "defaultVisible": false,
       "defaultOpacity": null,
       "pattern": "mine|seam|stoop|room|working|gallery|colliery|underground"
     },
