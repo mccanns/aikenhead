@@ -146,7 +146,6 @@ function buildLayerGroups(rootObj, layersCfg, savedPrefs) {
     };
   });
 
-  // Prepare sub-toggles for Roads by seam
   const savedRoadSubs = (savedPrefs && savedPrefs.layers && savedPrefs.layers.roads && savedPrefs.layers.roads.children) || {};
   const roadChildren = [
     ...seamDefs.map((s) => ({
@@ -178,20 +177,19 @@ function buildLayerGroups(rootObj, layersCfg, savedPrefs) {
     box.getSize(size);
     const isVerticalShaft = !box.isEmpty() && size.y > 15 && size.y > Math.max(size.x, size.z) * 3.5;
 
-    let idx = 1; // Default: Mine Workings
+    let idx = 1;
     if (groups[3].regex.test(tag)) {
-      idx = 3; // Faults
+      idx = 3;
     } else if (shaftRe.test(tag) || isVerticalShaft || groups[2].regex.test(tag)) {
-      idx = 2; // Roads & Shafts
+      idx = 2;
     } else if (groups[0].regex.test(tag)) {
-      idx = 0; // Surface
+      idx = 0;
     }
 
     groups[idx].meshes.push(node);
 
-    // Assign road/shaft mesh to its seam child toggle
     if (idx === 2) {
-      let matchedChild = roadChildren[roadChildren.length - 1]; // fallback: Shafts & Other
+      let matchedChild = roadChildren[roadChildren.length - 1];
       if (!shaftRe.test(tag) && !isVerticalShaft) {
         const found = seamDefs.find((s) => s.regex.test(tag));
         if (found) {
@@ -228,7 +226,6 @@ function buildLayerGroups(rootObj, layersCfg, savedPrefs) {
 
   return groups.filter((g) => g.meshes.length > 0);
 }
-
 AFRAME.registerComponent('dual-mode-navigator', {
   init: async function () {
     const cfg = await loadViewerConfig();
@@ -359,7 +356,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
 
     const uiCanvas = document.getElementById('ui-canvas-2d');
     const uiCtx = uiCanvas.getContext('2d');
-    const vrTex = new THREE.CanvasTexture(uiCanvas);
+    let vrTex = new THREE.CanvasTexture(uiCanvas);
     vrTex.colorSpace = THREE.SRGBColorSpace;
     vrTex.anisotropy = 8;
 
@@ -367,7 +364,8 @@ AFRAME.registerComponent('dual-mode-navigator', {
     vrPanelEl.classList.add('vr-ui-panel');
     vrPanelEl.setAttribute('visible', 'false');
     vrPanelEl.setAttribute('width', String(cfg.popup.panelWidth));
-    vrPanelEl.setAttribute('height', String(cfg.popup.panelWidth));
+    vrPanelEl.setAttribute('height', '1');
+    vrPanelEl.object3D.scale.set(1, (cfg.popup.panelWidth * uiCanvas.height) / uiCanvas.width, 1);
     vrPanelEl.setAttribute('material', 'shader: flat; side: double; transparent: true');
     scene.appendChild(vrPanelEl);
     vrPanelEl.addEventListener('loaded', () => {
@@ -379,6 +377,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
         mesh.renderOrder = 9999;
       }
     });
+
     const applyLayerState = (layer) => {
       if (layer.children && layer.children.length > 0) {
         layer.children.forEach((sub) => {
@@ -420,7 +419,17 @@ AFRAME.registerComponent('dual-mode-navigator', {
       const H = Math.max(440, 130 + rows * 68 + extraSubRows * 52 + bmRows * 56 + 96);
       if (uiCanvas.height !== H) {
         uiCanvas.height = H;
-        vrPanelEl.setAttribute('height', String((cfg.popup.panelWidth * H) / W));
+        vrPanelEl.object3D.scale.y = (cfg.popup.panelWidth * H) / W;
+        const mesh = vrPanelEl.getObject3D('mesh');
+        if (mesh && mesh.material) {
+          if (vrTex) vrTex.dispose();
+          vrTex = new THREE.CanvasTexture(uiCanvas);
+          vrTex.colorSpace = THREE.SRGBColorSpace;
+          vrTex.minFilter = THREE.LinearFilter;
+          vrTex.magFilter = THREE.LinearFilter;
+          mesh.material.map = vrTex;
+          mesh.material.needsUpdate = true;
+        }
       }
 
       hitBoxes = [];
@@ -715,9 +724,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
 
       vrTex.needsUpdate = true;
     };
-
-
-
     const handleCanvasPointer = (cx, cy, phase) => {
       if (phase === 'up') {
         activeSlider = null;
@@ -916,6 +922,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
       this.orbit.phi = THREE.MathUtils.degToRad(58);
       this.orbit.radius = 1.65 * (0.0016 / (scale || 0.0016));
     };
+
     const applyBookmark = (bm) => {
       this.mode = bm.mode || 'human';
       setMobileGyro(this.mode === 'human' && !isHeadsetPresenting());
@@ -949,7 +956,6 @@ AFRAME.registerComponent('dual-mode-navigator', {
       this.bookmarks.push(bm);
       saveBookmarks(this.bookmarks);
     };
-
     const initLayers = () => {
       const mesh = mineEl.getObject3D('mesh');
       if (!mesh || this.layerGroups.length > 0) return;
