@@ -108,29 +108,64 @@ function saveBookmarks(list) {
 
 function buildLayerGroups(rootObj, layersCfg, savedPrefs) {
   const shaftRe = /shaft|pit|borehole|no1|no2|downcast|upcast|column|tube|winding/i;
-  const defs = [
-    { key: 'surface', fallback: 'Surface', hasOpacity: true, pat: 'surface|terrain|ground|dem|dtm|dsm|lidar|sat|hillshade|slope|building|roof|wall' },
-    { key: 'mine', fallback: 'Mine Workings', hasOpacity: true, pat: 'mine|seam|jewel|upper|ell|rough|humph|splint|stoop|room|working|gallery|colliery|underground' },
-    { key: 'roads', fallback: 'Roads', hasOpacity: false, pat: 'road|roadway|street|lane|avenue|drive|highway|track|footpath|path' }
+  const seamDefs = [
+    { key: 'jewel', label: 'Jewel', regex: /jewel/i },
+    { key: 'upper', label: 'Upper', regex: /upper/i },
+    { key: 'ell', label: 'Ell', regex: /\bell\b|ell_|_ell/i },
+    { key: 'rough', label: 'Rough Main', regex: /rough/i },
+    { key: 'humph', label: 'Humph', regex: /humph/i },
+    { key: 'splint', label: 'Splint & Foot', regex: /splint|foot/i }
   ];
+
+  const defs = [
+    { key: 'surface', fallback: 'Surface', hasOpacity: true, defaultVisible: true, pat: 'surface|terrain|ground|dem|dtm|dsm|lidar|sat|hillshade|slope|building|roof|wall' },
+    { key: 'mine', fallback: 'Mine Workings', hasOpacity: true, defaultVisible: true, pat: 'mine|seam|jewel|upper|ell|rough|humph|splint|stoop|room|working|gallery|colliery|underground' },
+    { key: 'roads', fallback: 'Roads', hasOpacity: false, defaultVisible: true, pat: 'road|roadway|street|lane|avenue|drive|highway|track|footpath|path' },
+    { key: 'faults', fallback: 'Faults', hasOpacity: true, defaultVisible: false, pat: 'fault|dyke|dike|throw|plane|fracture|slip' }
+  ];
+
   const groups = defs.map((d) => {
     const u = layersCfg[d.key] || {};
     const savedL = savedPrefs && savedPrefs.layers && savedPrefs.layers[d.key];
+    const initVis = u.defaultVisible !== undefined ? Boolean(u.defaultVisible) : d.defaultVisible;
     return {
       key: d.key,
       label: u.label || d.fallback,
       hasOpacity: u.hasOpacity !== undefined ? Boolean(u.hasOpacity) : d.hasOpacity,
-      defaultVisible: u.defaultVisible !== undefined ? Boolean(u.defaultVisible) : true,
+      defaultVisible: initVis,
       cfgDefaultOpacity: typeof u.defaultOpacity === 'number' ? u.defaultOpacity : null,
       defaultOpacity: typeof u.defaultOpacity === 'number' ? u.defaultOpacity : 1.0,
-      visible: savedL && typeof savedL.visible === 'boolean' ? savedL.visible : (u.defaultVisible !== undefined ? Boolean(u.defaultVisible) : true),
+      visible: savedL && typeof savedL.visible === 'boolean' ? savedL.visible : initVis,
       savedOpacity: savedL && typeof savedL.opacity === 'number' ? savedL.opacity : null,
       opacity: 1.0,
       regex: new RegExp(u.pattern || d.pat, 'i'),
+      expanded: false,
+      children: [],
       meshes: [],
       materials: []
     };
   });
+
+  // Prepare sub-toggles for Roads by seam
+  const savedRoadSubs = (savedPrefs && savedPrefs.layers && savedPrefs.layers.roads && savedPrefs.layers.roads.children) || {};
+  const roadChildren = [
+    ...seamDefs.map((s) => ({
+      key: s.key,
+      label: s.label,
+      regex: s.regex,
+      defaultVisible: true,
+      visible: typeof savedRoadSubs[s.key] === 'boolean' ? savedRoadSubs[s.key] : true,
+      meshes: []
+    })),
+    {
+      key: 'other',
+      label: 'Shafts & Other',
+      regex: null,
+      defaultVisible: true,
+      visible: typeof savedRoadSubs.other === 'boolean' ? savedRoadSubs.other : true,
+      meshes: []
+    }
+  ];
 
   const seenMats = groups.map(() => new Set());
   const box = new THREE.Box3();
@@ -143,11 +178,29 @@ function buildLayerGroups(rootObj, layersCfg, savedPrefs) {
     box.getSize(size);
     const isVerticalShaft = !box.isEmpty() && size.y > 15 && size.y > Math.max(size.x, size.z) * 3.5;
 
-    const idx = (shaftRe.test(tag) || isVerticalShaft || groups[2].regex.test(tag))
-      ? 2
-      : (groups[0].regex.test(tag) ? 0 : 1);
+    let idx = 1; // Default: Mine Workings
+    if (groups[3].regex.test(tag)) {
+      idx = 3; // Faults
+    } else if (shaftRe.test(tag) || isVerticalShaft || groups[2].regex.test(tag)) {
+      idx = 2; // Roads & Shafts
+    } else if (groups[0].regex.test(tag)) {
+      idx = 0; // Surface
+    }
 
     groups[idx].meshes.push(node);
+
+    // Assign road/shaft mesh to its seam child toggle
+    if (idx === 2) {
+      let matchedChild = roadChildren[roadChildren.length - 1]; // fallback: Shafts & Other
+      if (!shaftRe.test(tag) && !isVerticalShaft) {
+        const found = seamDefs.find((s) => s.regex.test(tag));
+        if (found) {
+          matchedChild = roadChildren.find((rc) => rc.key === found.key);
+        }
+      }
+      matchedChild.meshes.push(node);
+    }
+
     const mats = Array.isArray(node.material) ? node.material : [node.material];
     mats.forEach((m, mi) => {
       if (!m) return;
@@ -165,6 +218,8 @@ function buildLayerGroups(rootObj, layersCfg, savedPrefs) {
     });
   });
 
+  groups[2].children = roadChildren.filter((rc) => rc.meshes.length > 0);
+
   groups.forEach((g) => {
     const glbOp = g.materials.length > 0 && typeof g.materials[0].opacity === 'number' ? g.materials[0].opacity : 1.0;
     g.defaultOpacity = g.cfgDefaultOpacity !== null ? g.cfgDefaultOpacity : glbOp;
@@ -173,6 +228,7 @@ function buildLayerGroups(rootObj, layersCfg, savedPrefs) {
 
   return groups.filter((g) => g.meshes.length > 0);
 }
+
 AFRAME.registerComponent('dual-mode-navigator', {
   init: async function () {
     const cfg = await loadViewerConfig();
@@ -324,7 +380,14 @@ AFRAME.registerComponent('dual-mode-navigator', {
       }
     });
     const applyLayerState = (layer) => {
-      layer.meshes.forEach((m) => { m.visible = layer.visible; });
+      if (layer.children && layer.children.length > 0) {
+        layer.children.forEach((sub) => {
+          const vis = layer.visible && sub.visible;
+          sub.meshes.forEach((m) => { m.visible = vis; });
+        });
+      } else {
+        layer.meshes.forEach((m) => { m.visible = layer.visible; });
+      }
       const op = layer.hasOpacity ? layer.opacity : 1.0;
       layer.materials.forEach((mat) => {
         mat.opacity = op;
@@ -346,9 +409,15 @@ AFRAME.registerComponent('dual-mode-navigator', {
     const drawUi = () => {
       const W = uiCanvas.width;
       const inVr = isHeadsetPresenting();
+      const extraSubRows = this.layerGroups.reduce((acc, l) => {
+        if (l.expanded && l.children && l.children.length > 0) {
+          return acc + Math.ceil(l.children.length / 2);
+        }
+        return acc;
+      }, 0);
       const rows = this.layerGroups.length + (inVr ? 1 : 0);
       const bmRows = Math.max(1, Math.ceil((this.bookmarks.length + 2) / 3));
-      const H = Math.max(440, 130 + rows * 68 + bmRows * 56 + 96);
+      const H = Math.max(440, 130 + rows * 68 + extraSubRows * 52 + bmRows * 56 + 96);
       if (uiCanvas.height !== H) {
         uiCanvas.height = H;
         vrPanelEl.setAttribute('height', String((cfg.popup.panelWidth * H) / W));
@@ -378,6 +447,8 @@ AFRAME.registerComponent('dual-mode-navigator', {
 
       let y = 122;
       this.layerGroups.forEach((layer) => {
+        const hasChildren = layer.children && layer.children.length > 0;
+
         roundRect(32, y - 18, 36, 36, 8);
         uiCtx.fillStyle = layer.visible ? cfg.popup.accentColor : '#334155';
         uiCtx.fill();
@@ -392,12 +463,40 @@ AFRAME.registerComponent('dual-mode-navigator', {
           uiCtx.lineTo(60, y - 8);
           uiCtx.stroke();
         }
-        hitBoxes.push({ x: 28, y: y - 24, w: 260, h: 48, onClick: () => { layer.visible = !layer.visible; applyLayerState(layer); drawUi(); } });
+        hitBoxes.push({
+          x: 28, y: y - 24, w: hasChildren ? 150 : 260, h: 48,
+          onClick: () => {
+            layer.visible = !layer.visible;
+            if (hasChildren && layer.visible && layer.children.every((c) => !c.visible)) {
+              layer.children.forEach((c) => { c.visible = true; });
+            }
+            applyLayerState(layer);
+            drawUi();
+          }
+        });
 
         uiCtx.fillStyle = '#f1f5f9';
         uiCtx.font = '600 25px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         uiCtx.textAlign = 'left';
         uiCtx.fillText(layer.label, 84, y);
+
+        if (hasChildren) {
+          const tx = 188, tw = 114, th = 36;
+          roundRect(tx, y - 18, tw, th, 8);
+          uiCtx.fillStyle = layer.expanded ? '#334155' : 'rgba(51, 65, 85, 0.55)';
+          uiCtx.fill();
+          uiCtx.lineWidth = 2;
+          uiCtx.strokeStyle = layer.expanded ? cfg.popup.accentColor : '#64748b';
+          uiCtx.stroke();
+          uiCtx.fillStyle = '#e2e8f0';
+          uiCtx.font = '600 19px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          uiCtx.textAlign = 'center';
+          uiCtx.fillText(`${layer.expanded ? '▾' : '▸'} Seams`, tx + tw * 0.5, y);
+          hitBoxes.push({
+            x: tx, y: y - 22, w: tw, h: 44,
+            onClick: () => { layer.expanded = !layer.expanded; drawUi(); }
+          });
+        }
 
         if (layer.hasOpacity) {
           const sx = 320, sw = 320;
@@ -426,6 +525,58 @@ AFRAME.registerComponent('dual-mode-navigator', {
           });
         }
         y += 68;
+
+        if (hasChildren && layer.expanded) {
+          const colW = (W - 116) * 0.5;
+          layer.children.forEach((sub, si) => {
+            const col = si % 2;
+            const cx = 72 + col * (colW + 16);
+            const active = layer.visible && sub.visible;
+
+            roundRect(cx, y - 15, 30, 30, 6);
+            uiCtx.fillStyle = active ? cfg.popup.accentColor : '#334155';
+            uiCtx.fill();
+            uiCtx.lineWidth = 2;
+            uiCtx.strokeStyle = active ? '#7dd3fc' : '#64748b';
+            uiCtx.stroke();
+            if (active) {
+              uiCtx.strokeStyle = '#0f172a';
+              uiCtx.lineWidth = 3.5;
+              uiCtx.beginPath();
+              uiCtx.moveTo(cx + 7, y);
+              uiCtx.lineTo(cx + 13, y + 6);
+              uiCtx.lineTo(cx + 23, y - 7);
+              uiCtx.stroke();
+            }
+
+            uiCtx.fillStyle = active ? '#e2e8f0' : '#94a3b8';
+            uiCtx.font = '500 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+            uiCtx.textAlign = 'left';
+            uiCtx.fillText(sub.label, cx + 42, y);
+
+            hitBoxes.push({
+              x: cx - 4, y: y - 22, w: colW, h: 44,
+              onClick: () => {
+                if (!layer.visible) {
+                  layer.visible = true;
+                  layer.children.forEach((c) => { c.visible = (c === sub); });
+                } else {
+                  sub.visible = !sub.visible;
+                  if (layer.children.every((c) => !c.visible)) {
+                    layer.visible = false;
+                  }
+                }
+                applyLayerState(layer);
+                drawUi();
+              }
+            });
+
+            if (col === 1 || si === layer.children.length - 1) {
+              y += 52;
+            }
+          });
+          y += 8;
+        }
       });
 
       if (inVr) {
@@ -517,8 +668,18 @@ AFRAME.registerComponent('dual-mode-navigator', {
         x: 32, y, w: actW, h: 48,
         onClick: () => {
           const payload = { showHud, layers: {} };
-          this.layerGroups.forEach((l) => { payload.layers[l.key] = { visible: l.visible, opacity: l.opacity }; });
-          try { window.localStorage.setItem(DEFAULTS_KEY, JSON.stringify(payload)); } catch (_) {}
+          this.layerGroups.forEach((l) => {
+            payload.layers[l.key] = { visible: l.visible, opacity: l.opacity };
+            if (l.children && l.children.length > 0) {
+              payload.layers[l.key].children = {};
+              l.children.forEach((c) => {
+                payload.layers[l.key].children[c.key] = c.visible;
+              });
+            }
+          });
+          try {
+            window.localStorage.setItem(DEFAULTS_KEY, JSON.stringify(payload));
+          } catch (_) {}
         }
       });
 
@@ -528,14 +689,24 @@ AFRAME.registerComponent('dual-mode-navigator', {
       uiCtx.fillStyle = '#ffffff';
       uiCtx.fillText('Reset Defaults', 32 + actW + 14 + actW * 0.5, y + 24);
       hitBoxes.push({
-        x: 32 + actW + 14, y, w: actW, h: 48,
+        x: 32 + actW + 14,
+        y,
+        w: actW,
+        h: 48,
         onClick: () => {
-          try { window.localStorage.removeItem(DEFAULTS_KEY); } catch (_) {}
+          try {
+            window.localStorage.removeItem(DEFAULTS_KEY);
+          } catch (_) {}
           showHud = defaultShowHud;
           this.hudEl.setAttribute('visible', showHud);
           this.layerGroups.forEach((l) => {
             l.visible = l.defaultVisible;
             l.opacity = l.defaultOpacity;
+            if (l.children) {
+              l.children.forEach((c) => {
+                c.visible = c.defaultVisible;
+              });
+            }
             applyLayerState(l);
           });
           drawUi();
@@ -544,6 +715,9 @@ AFRAME.registerComponent('dual-mode-navigator', {
 
       vrTex.needsUpdate = true;
     };
+
+
+
     const handleCanvasPointer = (cx, cy, phase) => {
       if (phase === 'up') {
         activeSlider = null;

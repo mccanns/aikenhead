@@ -88,6 +88,13 @@
       "defaultVisible": true,
       "defaultOpacity": 1.0,
       "pattern": "road|roadway|street|lane|avenue|drive|highway|track|footpath|path"
+    },
+    "faults": {
+      "label": "Faults",
+      "hasOpacity": true,
+      "defaultVisible": false,
+      "defaultOpacity": null,
+      "pattern": "fault|dyke|dike|throw|plane|fracture|slip"
     }
   }
 }
