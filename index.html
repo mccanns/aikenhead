@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <title>Aikenhead Colliery — 3D &amp; VR Viewer</title>
   <script src="./aframe.min.js"></script>
-  <script src="./navigator.js?v=8"></script>
+  <script src="./navigator.js?v=9"></script>
   <style>
     html, body {
       position: fixed;
@@ -62,6 +62,64 @@
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
       touch-action: none;
       cursor: pointer;
+    }
+    #sources-panel {
+      position: fixed;
+      top: calc(max(14px, env(safe-area-inset-top)) + 46px);
+      left: max(14px, env(safe-area-inset-left));
+      width: min(360px, calc(100vw - 28px));
+      max-height: calc(100dvh - 80px);
+      overflow-y: auto;
+      box-sizing: border-box;
+      z-index: 9999;
+      display: none;
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1.5px solid rgba(148, 163, 184, 0.55);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    .sources-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    #btn-sources-close {
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 4px;
+    }
+    #btn-sources-close:hover { color: #f8fafc; }
+    #sources-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .source-item a {
+      color: #38bdf8;
+      font-weight: 600;
+      text-decoration: none;
+      word-break: break-word;
+    }
+    .source-item a:hover { text-decoration: underline; }
+    .source-desc {
+      color: #cbd5e1;
+      font-size: 12px;
+      margin-top: 2px;
     }
     #ui-hint {
       position: fixed;
@@ -128,8 +186,16 @@
     <button id="btn-layers" type="button">Settings</button>
     <button id="btn-mode" type="button">Switch to First Person View</button>
     <button id="btn-reset" type="button">Reset View</button>
+    <button id="btn-sources" type="button">Data Sources</button>
   </div>
   <canvas id="ui-canvas-2d" width="760" height="720"></canvas>
+  <div id="sources-panel" role="dialog" aria-label="Data Sources">
+    <div class="sources-header">
+      <span>Data Sources &amp; Attribution</span>
+      <button id="btn-sources-close" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div id="sources-list"></div>
+  </div>
   <div id="ui-hint">Drag: Orbit · Right-Drag / Shift: Pan · Scroll: Zoom · Double-Click: Reset</div>
   <div id="touch-stick"><div id="touch-knob"></div></div>
   <div id="touch-lift">

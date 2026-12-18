@@ -96,5 +96,24 @@
       "defaultOpacity": null,
       "pattern": "fault|dyke|dike|throw|plane|fracture|slip"
     }
-  }
+  },
+  "sources": [
+    {
+      "title": "British Geological Survey Mine Plans",
+      "description": "Historical abandonment plans & shaft records",
+      "url": "https://mine-plans.bgs.ac.uk/mra_search.html?mra_catalogue_number=6810"
+    },
+    {
+      "title": "Scottish Remote Sensing Portal",
+      "description": "LIDAR data used to calculate ground and building geometry",
+      "url": "https://remotesensingdata.gov.scot/data#/map"
+    },
+    {
+      "title": "Google Satellite Imagery",
+      "description": "Georeferenced orthophoto surface texture",
+      "url": "https://maps.google.com"
+    }
+  ]
+
+
 }

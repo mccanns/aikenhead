@@ -44,7 +44,8 @@ const DEFAULT_CONFIG = {
     showHud: false
   },
   layers: {},
-  bookmarks: []
+  bookmarks: [],
+  sources: []
 };
 
 async function loadJsonSafe(path) {
@@ -73,7 +74,8 @@ async function loadViewerConfig() {
     controls: { ...DEFAULT_CONFIG.controls, ...(userCfg.controls || {}) },
     popup: { ...DEFAULT_CONFIG.popup, ...(userCfg.popup || {}) },
     layers: userCfg.layers || {},
-    bookmarks: Array.isArray(userCfg.bookmarks) ? userCfg.bookmarks : []
+    bookmarks: Array.isArray(userCfg.bookmarks) ? userCfg.bookmarks : [],
+    sources: Array.isArray(userCfg.sources) ? userCfg.sources : []
   };
 }
 
@@ -751,9 +753,15 @@ AFRAME.registerComponent('dual-mode-navigator', {
       }
     };
 
-    const setMenuOpen = (open) => {
+      const setMenuOpen = (open) => {
       menuOpen = open;
       activeSlider = null;
+      if (open) {
+        const srcPanel = document.getElementById('sources-panel');
+        const srcBtn = document.getElementById('btn-sources');
+        if (srcPanel) srcPanel.style.display = 'none';
+        if (srcBtn) srcBtn.classList.remove('active');
+      }
       const inVr = isHeadsetPresenting();
       const btn = document.getElementById('btn-layers');
       if (btn) btn.classList.toggle('active', menuOpen && !inVr);
@@ -783,6 +791,7 @@ AFRAME.registerComponent('dual-mode-navigator', {
         }
       }
     };
+
     const toggleMenu = () => setMenuOpen(!menuOpen);
 
     uiCanvas.addEventListener('pointerdown', (e) => {
@@ -818,10 +827,16 @@ AFRAME.registerComponent('dual-mode-navigator', {
       const modeBtn = document.getElementById('btn-mode');
       const stickEl = document.getElementById('touch-stick');
       const liftEl = document.getElementById('touch-lift');
+      const srcPanel = document.getElementById('sources-panel');
+      const srcBtn = document.getElementById('btn-sources');
       const inVr = isHeadsetPresenting();
       const showTouchHuman = !inVr && isTouchDevice() && this.mode === 'human';
       if (bar) bar.style.display = inVr ? 'none' : 'flex';
       if (inVr && menuOpen) setMenuOpen(false);
+      if (inVr && srcPanel) {
+        srcPanel.style.display = 'none';
+        if (srcBtn) srcBtn.classList.remove('active');
+      }
       if (hint) hint.style.display = inVr ? 'none' : '';
       if (stickEl) stickEl.style.display = showTouchHuman ? 'block' : 'none';
       if (liftEl) liftEl.style.display = showTouchHuman ? 'flex' : 'none';
@@ -1085,9 +1100,53 @@ AFRAME.registerComponent('dual-mode-navigator', {
     const btnLayers = document.getElementById('btn-layers');
     const btnMode = document.getElementById('btn-mode');
     const btnReset = document.getElementById('btn-reset');
+    const btnSources = document.getElementById('btn-sources');
+    const btnSourcesClose = document.getElementById('btn-sources-close');
+    const sourcesPanel = document.getElementById('sources-panel');
+    const sourcesList = document.getElementById('sources-list');
+
     if (btnLayers) btnLayers.addEventListener('click', toggleMenu);
     if (btnMode) btnMode.addEventListener('click', toggleMode);
     if (btnReset) btnReset.addEventListener('click', this.applyDefaultView);
+
+    if (sourcesList) {
+      sourcesList.innerHTML = '';
+      if (Array.isArray(cfg.sources) && cfg.sources.length > 0) {
+        cfg.sources.forEach((src) => {
+          const item = document.createElement('div');
+          item.className = 'source-item';
+
+          const link = document.createElement('a');
+          link.href = src.url || '#';
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.style.color = cfg.popup.accentColor || '#38bdf8';
+          link.textContent = `${src.title || src.url} ↗`;
+          item.appendChild(link);
+
+          if (src.description) {
+            const desc = document.createElement('div');
+            desc.className = 'source-desc';
+            desc.textContent = src.description;
+            item.appendChild(desc);
+          }
+          sourcesList.appendChild(item);
+        });
+      } else {
+        sourcesList.textContent = 'No data sources configured.';
+      }
+    }
+
+    const toggleSources = (forceOpen) => {
+      if (!sourcesPanel) return;
+      const next = typeof forceOpen === 'boolean' ? forceOpen : sourcesPanel.style.display !== 'block';
+      if (next && menuOpen) setMenuOpen(false);
+      sourcesPanel.style.display = next ? 'block' : 'none';
+      if (btnSources) btnSources.classList.toggle('active', next);
+    };
+
+    if (btnSources) btnSources.addEventListener('click', () => toggleSources());
+    if (btnSourcesClose) btnSourcesClose.addEventListener('click', () => toggleSources(false));
 
     const panOrbitTarget = (dx, dy) => {
       const panScale = this.orbit.radius * 0.0014;

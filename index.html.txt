@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Aikenhead Colliery — 3D &amp; VR Viewer</title>
+  <script src="./aframe.min.js"></script>
+  <script src="./navigator.js?v=8"></script>
+  <style>
+    html, body {
+      position: fixed;
+      inset: 0;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: #0b1120;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #ui-bar {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      left: max(14px, env(safe-area-inset-left));
+      z-index: 9999;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    #ui-bar button {
+      background: rgba(30, 41, 59, 0.92);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.55);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      touch-action: manipulation;
+    }
+    #ui-bar button:hover { background: rgba(51, 65, 85, 0.96); border-color: #38bdf8; }
+    #ui-bar button.active { background: #0284c7; border-color: #7dd3fc; color: #ffffff; }
+    #ui-canvas-2d {
+      position: fixed;
+      top: calc(max(14px, env(safe-area-inset-top)) + 46px);
+      left: max(14px, env(safe-area-inset-left));
+      width: min(340px, calc(100vw - 28px));
+      height: auto;
+      z-index: 9999;
+      display: none;
+      border-radius: 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+      touch-action: none;
+      cursor: pointer;
+    }
+    #ui-hint {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      z-index: 9998;
+      color: #e2e8f0;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      pointer-events: none;
+    }
+    @media (max-width: 640px) { #ui-hint { display: none; } }
+    #touch-stick {
+      position: fixed;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      left: max(22px, env(safe-area-inset-left));
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: rgba(30, 41, 59, 0.65);
+      border: 2px solid rgba(56, 189, 248, 0.6);
+      z-index: 9999;
+      display: none;
+      touch-action: none;
+    }
+    #touch-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 44px;
+      height: 44px;
+      margin: -22px 0 0 -22px;
+      border-radius: 50%;
+      background: #38bdf8;
+      pointer-events: none;
+    }
+    #touch-lift {
+      position: fixed;
+      bottom: max(26px, env(safe-area-inset-bottom));
+      right: max(22px, env(safe-area-inset-right));
+      z-index: 9999;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+    #touch-lift button {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: rgba(30, 41, 59, 0.88);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.55);
+      font-size: 18px;
+      font-weight: 700;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui-bar">
+    <button id="btn-layers" type="button">Settings</button>
+    <button id="btn-mode" type="button">Switch to First Person View</button>
+    <button id="btn-reset" type="button">Reset View</button>
+  </div>
+  <canvas id="ui-canvas-2d" width="760" height="720"></canvas>
+  <div id="ui-hint">Drag: Orbit · Right-Drag / Shift: Pan · Scroll: Zoom · Double-Click: Reset</div>
+  <div id="touch-stick"><div id="touch-knob"></div></div>
+  <div id="touch-lift">
+    <button id="btn-fly-up" type="button">▲</button>
+    <button id="btn-fly-down" type="button">▼</button>
+  </div>
+  <a-scene
+    background="color: #0b1120"
+    renderer="antialias: true; highRefreshRate: true; precision: high"
+    webxr="optionalFeatures: local-floor, bounded-floor, hand-tracking; foveationLevel: 1"
+    device-orientation-permission-ui="enabled: false"
+    dual-mode-navigator>
+  </a-scene>
+</body>
+</html>
