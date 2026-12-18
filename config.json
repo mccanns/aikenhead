@@ -3,7 +3,7 @@
   "model": {
     "_comment": "GLB file path and cache-busting version string",
     "url": "aikenhead_mine_quest.glb",
-    "version": "2026-12-16-2"
+    "version": "2026-12-16-7"
   },
   "graphics": {
     "_comment": "WebXR rendering quality (framebufferScaleFactor > 1.0 supersamples; foveationLevel 0-3 saves GPU on edges)",
@@ -19,7 +19,7 @@
     "tabletopLabel": "Switch to Model View",
     "desktop": {
       "_comment": "Initial camera position and model scale on non-VR desktop screens",
-      "camPos": { "x": 0, "y": 1.85, "z": 0.15 },
+      "camPos": { "x": 0, "y": 1.5, "z": 0.4 },
       "mineScale": 0.0016
     },
     "tabletop": {

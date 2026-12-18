@@ -933,9 +933,18 @@ AFRAME.registerComponent('dual-mode-navigator', {
       } else {
         this.orbit.target.set(v.minePos.x, v.minePos.y, v.minePos.z);
       }
-      this.orbit.theta = 0;
-      this.orbit.phi = THREE.MathUtils.degToRad(58);
-      this.orbit.radius = 1.65 * (0.0016 / (scale || 0.0016));
+
+      if (d.camPos && typeof d.camPos.x === 'number' && typeof d.camPos.y === 'number' && typeof d.camPos.z === 'number') {
+        const offset = new THREE.Vector3(d.camPos.x, d.camPos.y, d.camPos.z).sub(this.orbit.target);
+        const radius = Math.max(0.18, offset.length());
+        this.orbit.radius = radius;
+        this.orbit.phi = THREE.MathUtils.clamp(Math.acos(THREE.MathUtils.clamp(offset.y / radius, -1, 1)), 0.12, Math.PI - 0.15);
+        this.orbit.theta = Math.atan2(offset.x, offset.z);
+      } else {
+        this.orbit.theta = 0;
+        this.orbit.phi = THREE.MathUtils.degToRad(58);
+        this.orbit.radius = 1.65 * (0.0016 / (scale || 0.0016));
+      }
     };
 
     const applyBookmark = (bm) => {
